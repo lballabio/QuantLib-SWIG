@@ -23,6 +23,7 @@
 %include types.i
 %include date.i
 %include timeseries.i
+%include optimizers.i
 
 %{
 using QuantLib::ConstantEstimator;
@@ -33,6 +34,7 @@ using QuantLib::GarmanKlassSigma3;
 using QuantLib::GarmanKlassSigma4;
 using QuantLib::GarmanKlassSigma5;
 using QuantLib::GarmanKlassSigma6;
+using QuantLib::Garch11;
 %}
 
 class ConstantEstimator {
@@ -77,6 +79,31 @@ class GarmanKlassSigma6 {
   public:
     GarmanKlassSigma6(Real yearFraction, Real marketOpenFraction);
     TimeSeries<Volatility> calculate(const TimeSeries<IntervalPrice>&);
+};
+
+
+class Garch11 {
+  public:
+    enum Mode { MomentMatchingGuess, GammaGuess, BestOfTwo, DoubleOptimization };
+    Garch11(Real a, Real b, Real vl);
+    Garch11(const TimeSeries<Volatility>& qs,
+            Garch11::Mode mode = Garch11::BestOfTwo);
+    Real alpha() const;
+    Real beta() const;
+    Real omega() const;
+    Real ltVol() const;
+    Real logLikelihood() const;
+    Garch11::Mode mode() const;
+    TimeSeries<Volatility> calculate(const TimeSeries<Volatility>& quoteSeries);
+    void calibrate(const TimeSeries<Volatility>& quoteSeries);
+    void calibrate(const TimeSeries<Volatility>& quoteSeries,
+                   OptimizationMethod& method,
+                   const EndCriteria& endCriteria);
+    void calibrate(const TimeSeries<Volatility>& quoteSeries,
+                   OptimizationMethod& method,
+                   const EndCriteria& endCriteria,
+                   const Array& initialGuess);
+    Real forecast(Real r, Real sigma2) const;
 };
 
 
