@@ -354,6 +354,71 @@ class FxForwardGreeksTest(unittest.TestCase):
             s.fitSensitivities(strikes, [quotes(a + d)], [], d)
 
 
+class FxSmileDynamicsTest(unittest.TestCase):
+    """Smile dynamics and Bartlett greeks (testSmileDynamicsAndBartlettGreeks)."""
+
+    def setUp(self):
+        self.md = MarketData()
+
+    def tearDown(self):
+        del self.md
+        gc.collect()
+        ql.Settings.instance().evaluationDate = ql.Date()
+
+    @staticmethod
+    def greeks(g):
+        return (g.delta, g.theta, g.gamma, g.vanna, g.volga)
+
+    def assertGreeksClose(self, a, b, rel):
+        scale = max(abs(x) for x in self.greeks(b))
+        for x, y in zip(self.greeks(a), self.greeks(b)):
+            self.assertAlmostEqual(x, y, delta=rel * scale)
+
+    def testStickyDynamics(self):
+        s = self.md.section(ql.FxCostSmileSectionStickyDelta, ql.DeltaVolQuote.Spot)
+        for m in (0.9, 1.0, 1.1):
+            with self.subTest(m=m):
+                p = ql.PlainVanillaPayoff(ql.Option.Call, m * s.forward())
+                self.assertGreeksClose(ql.fxBartlettGreeks(s, p, ql.FxStickyStrikeDynamics()),
+                                       s.fwdBlackGreeks(p), 1e-14)
+                self.assertGreeksClose(ql.fxBartlettGreeks(s, p, ql.FxStickyDeltaDynamics()), s.fwdGreeks(p), 1e-12)
+                self.assertGreeksClose(ql.fxBartlettGreeks(s, p, ql.FxSkewStickinessDynamics(0.0)),
+                                       s.fwdGreeks(p), 1e-12)
+                # the model's own dynamics: its Bartlett greeks
+                self.assertGreeksClose(ql.fxBartlettGreeks(s, p, ql.FxModelImpliedDynamics()),
+                                       s.fwdGreeks(p, True, 1.0, True, True), 1e-12)
+        self.assertAlmostEqual(ql.fxSkewStickinessRatio(s, ql.FxSkewStickinessDynamics(1.7)), 1.7, places=10)
+        self.assertAlmostEqual(ql.fxSkewStickinessRatio(s, ql.FxStickyStrikeDynamics()), 1.0, places=12)
+        self.assertTrue(ql.FxStickyDeltaDynamics(True).convexity())
+        self.assertEqual(ql.FxSkewStickinessDynamics(1.7).ratio(), 1.7)
+
+    def testPremiumAdjustedCostsNeedTheScale(self):
+        s = self.md.section(ql.FxCostSmileSectionStickyDelta, ql.DeltaVolQuote.PaSpot)
+        p = ql.PlainVanillaPayoff(ql.Option.Put, 0.95 * s.forward())
+        gammaCost = 0.1 ** 2 / 365
+        self.assertIsNone(ql.FxModelImpliedDynamics().gammaCost())
+        with self.assertRaises(RuntimeError):
+            ql.fxBartlettGreeks(s, p, ql.FxModelImpliedDynamics())
+        self.assertGreeksClose(ql.fxBartlettGreeks(s, p, ql.FxModelImpliedDynamics(gammaCost)),
+                               s.fwdGreeks(p, True, 1.0, True, True, gammaCost), 1e-12)
+        self.assertAlmostEqual(s.impliedVolForwardSensitivity(p.strike(), gammaCost),
+                               ql.FxModelImpliedDynamics(gammaCost).volForwardSensitivity(s, p.strike()), places=15)
+
+    def testModelsWithAndWithoutDynamics(self):
+        sabr = self.md.section(ql.FxSabrSmileSection)
+        svi = self.md.section(ql.FxSviSmileSection)
+        self.assertTrue(sabr.hasImpliedDynamics())
+        self.assertFalse(svi.hasImpliedDynamics())
+        p = ql.PlainVanillaPayoff(ql.Option.Call, sabr.forward())
+        g = ql.fxBartlettGreeks(sabr, p, ql.FxModelImpliedDynamics())
+        black = sabr.fwdBlackGreeks(p)
+        alpha = sabr.impliedVolForwardSensitivity(p.strike())
+        self.assertAlmostEqual(g.delta, black.delta + alpha * black.theta, delta=1e-12)
+        with self.assertRaises(RuntimeError):
+            ql.fxBartlettGreeks(svi, p, ql.FxModelImpliedDynamics())
+        ql.fxBartlettGreeks(svi, p, ql.FxSkewStickinessDynamics(1.5))
+
+
 class FxStickyDeltaSolverTest(unittest.TestCase):
 
     def testFlatSolverReferenceValues(self):
