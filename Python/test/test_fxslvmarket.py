@@ -95,6 +95,25 @@ class FxConventionsTest(unittest.TestCase):
             ql.FxPairConventions("EUR", "EUR", ql.FxSettleConvention(ql.WeekendsOnly()), ql.FxExpiryCut(10),
                                  ql.DeltaVolQuote.Spot, ql.DeltaVolQuote.AtmDeltaNeutral, ql.FxRrBfQuotes.SmileStrangle)
 
+    def testLongDatedDeltaConvention(self):
+        # premium-adjusted spot delta to 1Y, premium-adjusted forward beyond
+        settlement = ql.FxSettleConvention(ql.WeekendsOnly(), 2)
+        c = ql.FxPairConventions("USD", "JPY", settlement, ql.FxExpiryCut(10), ql.DeltaVolQuote.PaSpot,
+                                 ql.DeltaVolQuote.AtmDeltaNeutral, ql.FxRrBfQuotes.SmileStrangle,
+                                 ql.DeltaVolQuote.PaFwd)
+        self.assertEqual(c.longDatedDeltaType(), ql.DeltaVolQuote.PaFwd)
+        self.assertEqual(c.longDatedAfter(), ql.Period(1, ql.Years))
+        oneYear = ql.fxExpiryDate(TODAY, ql.Period(1, ql.Years), settlement)
+        self.assertEqual(c.deltaType(TODAY, oneYear), ql.DeltaVolQuote.PaSpot)
+        self.assertEqual(c.deltaType(TODAY, oneYear + 1), ql.DeltaVolQuote.PaFwd)
+        # one convention throughout unless given
+        self.assertEqual(conventions("USDJPY").deltaType(TODAY, oneYear + 1), ql.DeltaVolQuote.PaSpot)
+        # premium adjustment does not change with the tenor
+        with self.assertRaises(RuntimeError):
+            ql.FxPairConventions("USD", "JPY", settlement, ql.FxExpiryCut(10), ql.DeltaVolQuote.PaSpot,
+                                 ql.DeltaVolQuote.AtmDeltaNeutral, ql.FxRrBfQuotes.SmileStrangle,
+                                 ql.DeltaVolQuote.Fwd)
+
     def testExpiryCut(self):
         cut = ql.FxExpiryCut(10)
         d = ql.Date(5, 1, 2024)
