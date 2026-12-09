@@ -38,6 +38,7 @@
 #include <ql/experimental/fxslv/fxvariancesurface.hpp>
 #include <ql/experimental/fxslv/fxvolsurfacebuilder.hpp>
 #include <ql/experimental/fxslv/fxpairmarket.hpp>
+#include <ql/experimental/fxslv/fxfdvanillaengine.hpp>
 
 using QuantLib::FxExpiryCut;
 using QuantLib::FxPairConventions;
@@ -49,6 +50,8 @@ using QuantLib::JumpTradingTimeEvent;
 using QuantLib::DiffuseTradingTimeEvent;
 using QuantLib::TradingTimeTermStructure;
 using QuantLib::TradingTimeDayCounter;
+using QuantLib::onSameTimeAxis;
+using QuantLib::FxFdBlackScholesVanillaEngine;
 using QuantLib::TradingTimeYieldTermStructure;
 using QuantLib::FxVolEvent;
 using QuantLib::fxPendingEvents;
@@ -178,7 +181,10 @@ class TradingTimeTermStructure : public TermStructure {
 class TradingTimeDayCounter : public DayCounter {
   public:
     explicit TradingTimeDayCounter(const Handle<TradingTimeTermStructure>& tradingTime);
+    static ext::shared_ptr<TradingTimeTermStructure> tradingTimeOf(const DayCounter& dc);
 };
+
+bool onSameTimeAxis(const DayCounter& d1, const DayCounter& d2);
 
 %shared_ptr(TradingTimeYieldTermStructure)
 class TradingTimeYieldTermStructure : public YieldTermStructure {
@@ -209,12 +215,14 @@ struct FxVolEvent {
 %template(FxVolEventVector) std::vector<FxVolEvent>;
 
 std::vector<FxVolEvent> fxPendingEvents(const std::vector<FxVolEvent>& events,
-                                        const Date& valuationDate);
+                                        const Date& valuationDate,
+                                        Real valuationTime = 1.0);
 bool fxEventPrecedesExpiry(const FxVolEvent& event, const Date& expiry, const FxExpiryCut& cut);
 Real fxEventVariance(const std::vector<FxVolEvent>& events,
                      const Date& valuationDate,
                      const Date& expiry,
-                     const FxExpiryCut& cut);
+                     const FxExpiryCut& cut,
+                     Real valuationTime = 1.0);
 ext::shared_ptr<TradingTimeTermStructure>
 makeFxEventTradingTime(const Date& referenceDate,
                        const std::vector<Date>& pillars,
@@ -222,7 +230,8 @@ makeFxEventTradingTime(const Date& referenceDate,
                        const std::vector<FxVolEvent>& events,
                        const FxExpiryCut& cut,
                        const Calendar& calendar,
-                       Real holidayWeight);
+                       Real holidayWeight,
+                       Real valuationTime = 1.0);
 
 
 // ---------------------------------------------------------------------------
@@ -283,6 +292,9 @@ class FxVarianceSurface : public BlackVolTermStructure {
     const FxSettleConvention& settlement() const;
     const FxExpiryCut& expiryCut() const;
     Volatility marketVol(const Date& expiry, Real strike) const;
+    Time expiryTime(const Date& expiry, const FxExpiryCut& cut) const;
+    Real varianceToCut(const Date& expiry, Real strike, const FxExpiryCut& cut) const;
+    Volatility marketVol(const Date& expiry, Real strike, const FxExpiryCut& cut) const;
     const Handle<TradingTimeTermStructure>& tradingTimeStructure() const;
     Handle<YieldTermStructure> domesticDiscountCurve() const;
     Handle<YieldTermStructure> foreignDiscountCurve() const;
@@ -325,7 +337,8 @@ makeFxVolSurface(const Date& asOf,
                  const Handle<YieldTermStructure>& foreignCurve,
                  const Handle<YieldTermStructure>& domesticCurve,
                  const std::vector<FxVolEvent>& events,
-                 const FxVolSurfaceConfig& config);
+                 const FxVolSurfaceConfig& config,
+                 Real valuationTime = 1.0);
 
 
 // ---------------------------------------------------------------------------
@@ -392,6 +405,7 @@ class FxPairMarket {
     const Handle<YieldTermStructure>& domesticCurve() const;
     const FxVolQuotes& quotes() const;
     const std::vector<FxVolEvent>& events() const;
+    Real valuationTime() const;
     const FxVolSurfaceConfig& config() const;
     const std::vector<Date>& pillars() const;
 
@@ -402,6 +416,7 @@ class FxPairMarket {
     // vols
     const ext::shared_ptr<FxVarianceSurface>& volSurface() const;
     Volatility marketVol(const Date& expiry, Real strike) const;
+    Volatility marketVol(const Date& expiry, Real strike, const FxExpiryCut& cut) const;
     ext::shared_ptr<FxSmileSection> smileSection(const Date& expiry, const FxExpiryQuotes& quotes) const;
     FxExpiryQuotes expiryQuotes(const Date& expiry) const;
     std::vector<FxLocalSmileSensitivities>
@@ -432,8 +447,25 @@ class FxPairMarket {
                             Handle<YieldTermStructure> domesticCurve) const;
     FxPairMarket withQuotes(FxVolQuotes quotes) const;
     FxPairMarket withEvents(std::vector<FxVolEvent> events) const;
+    FxPairMarket withValuationTime(Real valuationTime) const;
     FxPairMarket smileStrangles() const;
     FxPairMarket rolled(const Date& next) const;
+};
+
+
+// ---------------------------------------------------------------------------
+// Local-vol pricing
+// ---------------------------------------------------------------------------
+
+// finite differences with Dirichlet boundaries, which keep put-call parity
+// (FdBlackScholesVanillaEngine misses it by the error of its boundary rows)
+%shared_ptr(FxFdBlackScholesVanillaEngine)
+class FxFdBlackScholesVanillaEngine : public PricingEngine {
+  public:
+    FxFdBlackScholesVanillaEngine(const ext::shared_ptr<GeneralizedBlackScholesProcess>& process,
+                                  Size tGrid = 100,
+                                  Size xGrid = 100,
+                                  bool localVol = true);
 };
 
 #endif
