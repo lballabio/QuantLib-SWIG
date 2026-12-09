@@ -56,8 +56,6 @@ using QuantLib::fxEventPrecedesExpiry;
 using QuantLib::fxEventVariance;
 using QuantLib::makeFxEventTradingTime;
 using QuantLib::FxVarianceSurface;
-using QuantLib::FxVarianceSurfaceClark;
-using QuantLib::FxVarianceSurfaceNCP;
 using QuantLib::FxVolInterpolation;
 using QuantLib::FxVolSurfaceConfig;
 using QuantLib::FxVolQuotes;
@@ -88,12 +86,24 @@ class FxPairConventions {
                       DeltaVolQuote::DeltaType deltaType,
                       DeltaVolQuote::AtmType atmType,
                       FxRrBfQuotes::FlyType flyType);
+    FxPairConventions(std::string foreignCurrency,
+                      std::string domesticCurrency,
+                      FxSettleConvention settlement,
+                      FxExpiryCut cut,
+                      DeltaVolQuote::DeltaType deltaType,
+                      DeltaVolQuote::AtmType atmType,
+                      FxRrBfQuotes::FlyType flyType,
+                      DeltaVolQuote::DeltaType longDatedDeltaType,
+                      const Period& longDatedAfter = 1 * Years);
     const std::string& foreignCurrency() const;
     const std::string& domesticCurrency() const;
     std::string name() const;
     const FxSettleConvention& settlement() const;
     const FxExpiryCut& cut() const;
     DeltaVolQuote::DeltaType deltaType() const;
+    DeltaVolQuote::DeltaType longDatedDeltaType() const;
+    const Period& longDatedAfter() const;
+    DeltaVolQuote::DeltaType deltaType(const Date& tradeDate, const Date& expiry) const;
     DeltaVolQuote::AtmType atmType() const;
     FxRrBfQuotes::FlyType flyType() const;
     FxPairConventions withFlyType(FxRrBfQuotes::FlyType flyType) const;
@@ -222,42 +232,48 @@ SWIG_STD_VECTOR_ENHANCED( ext::shared_ptr<FxSmileSection> )
 #endif
 %template(FxSmileSectionVector) std::vector<ext::shared_ptr<FxSmileSection> >;
 
-%define FX_VARIANCE_SURFACE_CONSTRUCTOR(Name)
-    Name(FxSmileModel model,
-         const Date& referenceDate,
-         const Handle<Quote>& spot,
-         const std::vector<Date>& pillars,
-         const std::vector<Handle<Quote> >& atms,
-         const std::vector<std::vector<Handle<Quote> > >& rrs,
-         const std::vector<std::vector<Handle<Quote> > >& bfs,
-         const std::vector<Real>& deltas,
-         const Handle<YieldTermStructure>& forTs,
-         const Handle<YieldTermStructure>& domTs,
-         const Handle<TradingTimeTermStructure>& timesTs,
-         DeltaVolQuote::DeltaType deltaType,
-         DeltaVolQuote::AtmType atmType,
-         FxRrBfQuotes::FlyType flyType,
-         const FxSettleConvention& settlement,
-         const FxExpiryCut& cut,
-         const Calendar& cal = WeekendsOnly(),
-         BusinessDayConvention bdc = Following,
-         bool forceMonotoneVariance = true,
-         Time nodeSpacing = 1.0 / 365);
-%enddef
+enum class FxVolInterpolation { Ncp, Clark };
+
+#if defined(SWIGPYTHON)
+%pythoncode %{
+class FxVolInterpolation:
+    """How a surface interpolates smiles between pillars (C++ enum class FxVolInterpolation)."""
+    Ncp = FxVolInterpolation_Ncp
+    Clark = FxVolInterpolation_Clark
+%}
+#endif
+
 
 /* In C++ the surfaces derive from BlackVarianceTermStructure, which the
    wrappers don't declare; BlackVolTermStructure is the declared base, so a
    surface can be put in a BlackVolTermStructureHandle. */
 %shared_ptr(FxVarianceSurface)
 class FxVarianceSurface : public BlackVolTermStructure {
-  private:
-    FxVarianceSurface();
   public:
+    FxVarianceSurface(FxSmileModel model,
+                      FxVolInterpolation interpolation,
+                      const Date& referenceDate,
+                      const Handle<Quote>& spot,
+                      const std::vector<Date>& pillars,
+                      const std::vector<Handle<Quote> >& atms,
+                      const std::vector<std::vector<Handle<Quote> > >& rrs,
+                      const std::vector<std::vector<Handle<Quote> > >& bfs,
+                      const std::vector<Real>& deltas,
+                      const Handle<YieldTermStructure>& forTs,
+                      const Handle<YieldTermStructure>& domTs,
+                      const Handle<TradingTimeTermStructure>& timesTs,
+                      const FxPairConventions& conventions,
+                      const Calendar& cal = WeekendsOnly(),
+                      BusinessDayConvention bdc = Following,
+                      bool forceMonotoneVariance = true,
+                      Time nodeSpacing = 1.0 / 365);
     Real atmVar(Date d) const;
     Real atmVol(Date d) const;
     Real fwd(const Date& expiry) const;
     Real fwd(Time t) const;
     FxSmileModel smileModel() const;
+    FxVolInterpolation interpolation() const;
+    const FxPairConventions& conventions() const;
     Handle<Quote> spot() const;
     const std::vector<ext::shared_ptr<FxSmileSection> >& pillarSmileSections() const;
     const std::vector<Date>& pillarDates() const;
@@ -270,33 +286,9 @@ class FxVarianceSurface : public BlackVolTermStructure {
     Handle<YieldTermStructure> foreignDiscountCurve() const;
 };
 
-%shared_ptr(FxVarianceSurfaceClark)
-class FxVarianceSurfaceClark : public FxVarianceSurface {
-  public:
-    FX_VARIANCE_SURFACE_CONSTRUCTOR(FxVarianceSurfaceClark)
-};
-
-%shared_ptr(FxVarianceSurfaceNCP)
-class FxVarianceSurfaceNCP : public FxVarianceSurface {
-  public:
-    FX_VARIANCE_SURFACE_CONSTRUCTOR(FxVarianceSurfaceNCP)
-};
-
-
 // ---------------------------------------------------------------------------
 // Quotes, configuration and the surface builder
 // ---------------------------------------------------------------------------
-
-enum class FxVolInterpolation { Ncp, Clark };
-
-#if defined(SWIGPYTHON)
-%pythoncode %{
-class FxVolInterpolation:
-    """How a surface interpolates smiles between pillars (C++ enum class FxVolInterpolation)."""
-    Ncp = FxVolInterpolation_Ncp
-    Clark = FxVolInterpolation_Clark
-%}
-#endif
 
 struct FxVolSurfaceConfig {
     explicit FxVolSurfaceConfig(FxSmileModel model = FxSmileModel::Sabr,
