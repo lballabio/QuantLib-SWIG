@@ -96,8 +96,11 @@ using QuantLib::FxStickyDeltaConvexSmileSolver;
 class FxSettleConvention {
   public:
     explicit FxSettleConvention(Calendar calendar, Natural spotLag = 2);
+    FxSettleConvention(Calendar spotLagCalendar, Calendar calendar, Natural spotLag);
     const Calendar& calendar() const;
+    const Calendar& spotLagCalendar() const;
     Natural spotLag() const;
+    bool isValueDate(const Date& d) const;
     Date valueDate(const Date& tradeDate) const;
 };
 
