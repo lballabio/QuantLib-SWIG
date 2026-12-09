@@ -315,6 +315,33 @@ class FxPairMarketTest(unittest.TestCase):
         self.assertAlmostEqual(section.forward(), m.forward(expiry), delta=1e-12 * m.spot())
         self.assertAlmostEqual(section.atmVol(), 0.088, delta=1e-3)
 
+    def testLocalSmileSensitivities(self):
+        """By default the fit's linear response; refits converge to it."""
+        m = market("EURUSD")
+        expiry = ql.Date(2, 5, 2024)
+        f = m.forward(expiry)
+        strikes = [0.95 * f, f, 1.05 * f]
+        implicit = m.localSmileSensitivities(expiry, strikes)
+        refit = m.localSmileSensitivities(expiry, strikes, 1.0e-4, ql.FxSmileSensitivityMethod.Refit)
+        self.assertEqual(len(implicit), 3)
+        for a, b in zip(implicit, refit):
+            self.assertEqual(a.strike, b.strike)
+            self.assertAlmostEqual(a.vol, m.marketVol(expiry, a.strike), places=14)
+            self.assertEqual(len(a.riskReversals), len(DELTAS))
+            self.assertAlmostEqual(a.atm, b.atm, delta=5e-3)
+            for j in range(len(DELTAS)):
+                self.assertAlmostEqual(a.riskReversals[j], b.riskReversals[j], delta=5e-3)
+                self.assertAlmostEqual(a.butterflies[j], b.butterflies[j], delta=5e-3)
+        one = m.localSmileSensitivities(expiry, f)
+        self.assertAlmostEqual(one.atm, implicit[1].atm, places=12)
+        # the ATM vol moves one for one at the ATM strike, more or less
+        self.assertAlmostEqual(one.atm, 1.0, delta=0.05)
+        # the flat cost model's closed-form fit has no linear response
+        flat = market("EURUSD", ql.FxVolSurfaceConfig(ql.FxSmileModel.CostFlatDynamics))
+        with self.assertRaises(RuntimeError):
+            flat.localSmileSensitivities(expiry, f)
+        flat.localSmileSensitivities(expiry, f, 1.0e-3, ql.FxSmileSensitivityMethod.Refit)
+
     def testTradingTimeMarket(self):
         m = market("EURUSD")
         tt = m.tradingTime()

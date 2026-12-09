@@ -63,6 +63,8 @@ using QuantLib::checkFxVolQuotes;
 using QuantLib::makeFxVolSurface;
 using QuantLib::FxExpiryQuotes;
 using QuantLib::FxPairMarket;
+using QuantLib::FxLocalSmileSensitivities;
+using QuantLib::FxSmileSensitivityMethod;
 %}
 
 
@@ -343,6 +345,33 @@ struct FxExpiryQuotes {
     }
 };
 
+/* How the vol at a strike moves with the ATM, risk reversals and
+   butterflies (smile strangles) of its expiry, vol per vol. */
+struct FxLocalSmileSensitivities {
+    Real strike;
+    Volatility vol;
+    Real atm;
+    std::vector<Real> riskReversals;
+    std::vector<Real> butterflies;
+};
+
+#if defined(SWIGCSHARP)
+SWIG_STD_VECTOR_ENHANCED( FxLocalSmileSensitivities )
+#endif
+%template(FxLocalSmileSensitivitiesVector) std::vector<FxLocalSmileSensitivities>;
+
+enum class FxSmileSensitivityMethod { Refit, ImplicitFunction };
+
+#if defined(SWIGPYTHON)
+%pythoncode %{
+class FxSmileSensitivityMethod:
+    """How localSmileSensitivities finds a fitted smile's response to a quote
+    (C++ enum class FxSmileSensitivityMethod)."""
+    Refit = FxSmileSensitivityMethod_Refit
+    ImplicitFunction = FxSmileSensitivityMethod_ImplicitFunction
+%}
+#endif
+
 class FxPairMarket {
   public:
     FxPairMarket(const Date& asOf,
@@ -375,6 +404,18 @@ class FxPairMarket {
     Volatility marketVol(const Date& expiry, Real strike) const;
     ext::shared_ptr<FxSmileSection> smileSection(const Date& expiry, const FxExpiryQuotes& quotes) const;
     FxExpiryQuotes expiryQuotes(const Date& expiry) const;
+    std::vector<FxLocalSmileSensitivities>
+    localSmileSensitivities(const Date& expiry,
+                            const std::vector<Real>& strikes,
+                            Volatility bump = 1.0e-3,
+                            FxSmileSensitivityMethod method =
+                                FxSmileSensitivityMethod::ImplicitFunction) const;
+    FxLocalSmileSensitivities
+    localSmileSensitivities(const Date& expiry,
+                            Real strike,
+                            Volatility bump = 1.0e-3,
+                            FxSmileSensitivityMethod method =
+                                FxSmileSensitivityMethod::ImplicitFunction) const;
 
     // the market on the trading-time clock
     const Handle<TradingTimeTermStructure>& tradingTime() const;
