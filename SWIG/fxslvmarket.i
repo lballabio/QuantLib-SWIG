@@ -39,6 +39,7 @@
 #include <ql/experimental/fxslv/fxvolsurfacebuilder.hpp>
 #include <ql/experimental/fxslv/fxpairmarket.hpp>
 #include <ql/experimental/fxslv/fxfdvanillaengine.hpp>
+#include <ql/experimental/fxslv/fxvolquotesensitivities.hpp>
 
 using QuantLib::FxExpiryCut;
 using QuantLib::FxPairConventions;
@@ -68,6 +69,13 @@ using QuantLib::FxExpiryQuotes;
 using QuantLib::FxPairMarket;
 using QuantLib::FxLocalSmileSensitivities;
 using QuantLib::FxSmileSensitivityMethod;
+using QuantLib::FxVolQuoteShift;
+using QuantLib::fxZeroVolQuoteShift;
+using QuantLib::fxParallelAtmShift;
+using QuantLib::fxRiskReversalShift;
+using QuantLib::fxButterflyShift;
+using QuantLib::fxBucketedShifts;
+using QuantLib::FxVolQuoteSensitivities;
 %}
 
 
@@ -450,6 +458,56 @@ class FxPairMarket {
     FxPairMarket withValuationTime(Real valuationTime) const;
     FxPairMarket smileStrangles() const;
     FxPairMarket rolled(const Date& next) const;
+};
+
+
+// ---------------------------------------------------------------------------
+// How the surface moves with its quotes
+// ---------------------------------------------------------------------------
+
+/* A direction in which to move a pair's vol quotes: q + size * direction,
+   the direction in the shape of the market's quotes. */
+struct FxVolQuoteShift {
+    std::string name;
+    FxVolQuotes direction;
+    FxVolQuotes applied(const FxVolQuotes& quotes, Real size) const;
+    %extend {
+        FxVolQuoteShift(const std::string& name, const FxVolQuotes& direction) {
+            return new FxVolQuoteShift{name, direction};
+        }
+    }
+};
+
+#if defined(SWIGCSHARP)
+SWIG_STD_VECTOR_ENHANCED( FxVolQuoteShift )
+#endif
+%template(FxVolQuoteShiftVector) std::vector<FxVolQuoteShift>;
+
+FxVolQuoteShift fxZeroVolQuoteShift(const FxPairMarket& market, std::string name = "");
+FxVolQuoteShift fxParallelAtmShift(const FxPairMarket& market);
+FxVolQuoteShift fxRiskReversalShift(const FxPairMarket& market);
+FxVolQuoteShift fxButterflyShift(const FxPairMarket& market);
+// one per quote: each tenor's ATM, then its RRs and BFs by delta ("3M 25RR")
+std::vector<FxVolQuoteShift> fxBucketedShifts(const FxPairMarket& market);
+
+/* The market moved by each shift is built once and kept; the total vol's
+   response is then read at any expiry and strike, for a whole book.
+   vanillaVegas: a European vanilla's vega to each shift, per 0.01 of it. */
+class FxVolQuoteSensitivities {
+  public:
+    FxVolQuoteSensitivities(FxPairMarket market,
+                            std::vector<FxVolQuoteShift> shifts,
+                            std::vector<Real> steps = std::vector<Real>(1, 1.0e-3));
+    const FxPairMarket& market() const;
+    Size size() const;
+    const FxVolQuoteShift& shift(Size i) const;
+    Real step(Size i) const;
+    const FxPairMarket& shifted(Size i, bool up) const;
+    static Real totalVol(const FxPairMarket& market, const Date& expiry, Real strike);
+    Real totalVolSensitivity(Size i, const Date& expiry, Real strike) const;
+    Real totalVolConvexity(Size i, const Date& expiry, Real strike) const;
+    std::vector<Real> totalVolSensitivities(const Date& expiry, Real strike) const;
+    std::vector<Real> vanillaVegas(const VanillaOption& option, Real notional = 1.0) const;
 };
 
 
