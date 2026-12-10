@@ -42,6 +42,9 @@
 #include <ql/experimental/fxslv/fxvolquotesensitivities.hpp>
 #include <ql/experimental/fxslv/fxsurfacedynamics.hpp>
 #include <ql/experimental/fxslv/fxmarketchange.hpp>
+#include <ql/experimental/fxslv/fxpositionpricer.hpp>
+#include <ql/experimental/fxslv/fxriskengine.hpp>
+#include <ql/experimental/fxslv/fxvanillagreeks.hpp>
 
 using QuantLib::FxExpiryCut;
 using QuantLib::FxPairConventions;
@@ -91,6 +94,18 @@ using QuantLib::FxRateChange;
 using QuantLib::FxRollChange;
 using QuantLib::fxStandardChanges;
 using QuantLib::fxBucketedChanges;
+using QuantLib::FxBlackInputs;
+using QuantLib::fxBlackInputs;
+using QuantLib::FxPositionPricer;
+using QuantLib::FxBlackVanillaPricer;
+using QuantLib::FxLocalVolVanillaPricer;
+using QuantLib::FxFrozenLocalVolVanillaPricer;
+using QuantLib::FxSensitivities;
+using QuantLib::FxRiskEngine;
+using QuantLib::FxPremiumAdjustedGreeks;
+using QuantLib::FxVanillaGreeks;
+using QuantLib::fxVanillaGreeks;
+using QuantLib::fxVanillaCrossTerms;
 %}
 
 
@@ -662,5 +677,128 @@ class FxFdBlackScholesVanillaEngine : public PricingEngine {
                                   Size xGrid = 100,
                                   bool localVol = true);
 };
+
+
+// ---------------------------------------------------------------------------
+// Risk: greeks as derivatives of a position's value along market changes
+// ---------------------------------------------------------------------------
+
+namespace std {
+    %template(FxCrossTerm) pair<Size, Size>;
+    %template(FxCrossTermVector) vector<pair<Size, Size> >;
+}
+
+struct FxBlackInputs {
+    Real forward;
+    Real totalVol;
+    Real discount;
+};
+
+FxBlackInputs fxBlackInputs(const FxPairMarket& market, const Date& expiry, Real strike);
+
+%shared_ptr(FxPositionPricer)
+class FxPositionPricer {
+  private:
+    FxPositionPricer();
+  public:
+    Real value(const FxPairMarket& market) const;
+};
+
+%shared_ptr(FxBlackVanillaPricer)
+class FxBlackVanillaPricer : public FxPositionPricer {
+  public:
+    FxBlackVanillaPricer(Option::Type type, Real strike, Date expiry, Real notional = 1.0e6);
+    FxBlackVanillaPricer(const VanillaOption& option, Real notional = 1.0e6);
+};
+
+%shared_ptr(FxLocalVolVanillaPricer)
+class FxLocalVolVanillaPricer : public FxPositionPricer {
+  public:
+    FxLocalVolVanillaPricer(const VanillaOption& option,
+                            FxPairMarket market,
+                            Real notional = 1.0e6,
+                            Size tGrid = 100,
+                            Size xGrid = 100,
+                            doubleOrNull localVolFallback = Null<Real>());
+    const FxPairMarket& market() const;
+    Real notional() const;
+};
+
+%shared_ptr(FxFrozenLocalVolVanillaPricer)
+class FxFrozenLocalVolVanillaPricer : public FxLocalVolVanillaPricer {
+  public:
+    FxFrozenLocalVolVanillaPricer(const VanillaOption& option,
+                                  FxPairMarket market,
+                                  Real notional = 1.0e6,
+                                  Size tGrid = 100,
+                                  Size xGrid = 100,
+                                  doubleOrNull localVolFallback = Null<Real>(),
+                                  Size timePoints = 25,
+                                  Size strikePoints = 50,
+                                  Real strikeSpread = 3.5);
+};
+
+// the second derivatives not computed are QL_NULL_REAL; find gives None for no such change
+struct FxSensitivities {
+    std::vector<std::string> names;
+    Real value;
+    Array first;
+    Matrix second;
+    %extend {
+        intOrNull find(const std::string& name) const {
+            const Size i = self->find(name);
+            return i == Null<Size>() ? Null<int>() : static_cast<int>(i);
+        }
+    }
+};
+
+%shared_ptr(FxRiskEngine)
+class FxRiskEngine {
+  public:
+    enum Method { Auto, Analytic, Bumped };
+    FxRiskEngine(FxPairMarket market,
+                 std::vector<ext::shared_ptr<FxMarketChange> > changes,
+                 FxRiskEngine::Method method = FxRiskEngine::Auto);
+    FxSensitivities sensitivities(
+        const FxPositionPricer& pricer,
+        const std::vector<std::pair<Size, Size> >& crossTerms = std::vector<std::pair<Size, Size> >()) const;
+    const FxPairMarket& market() const;
+    const std::vector<ext::shared_ptr<FxMarketChange> >& changes() const;
+    std::vector<std::string> names() const;
+    FxRiskEngine::Method method() const;
+};
+
+// greeks not computed are None
+struct FxPremiumAdjustedGreeks {
+    doubleOrNull spotDelta;
+    doubleOrNull fwdDelta;
+    doubleOrNull spotGamma;
+    doubleOrNull fwdGamma;
+    doubleOrNull vanna;
+};
+
+struct FxVanillaGreeks {
+    doubleOrNull npv;
+    doubleOrNull spotDelta;
+    doubleOrNull fwdDelta;
+    doubleOrNull spotGamma;
+    doubleOrNull fwdGamma;
+    doubleOrNull theta;
+    doubleOrNull vega;
+    doubleOrNull rega;
+    doubleOrNull sega;
+    doubleOrNull vanna;
+    doubleOrNull navva;
+    doubleOrNull volga;
+    FxPremiumAdjustedGreeks premiumAdjusted;
+};
+
+FxVanillaGreeks fxVanillaGreeks(const FxSensitivities& sensitivities,
+                                const FxPairMarket& market,
+                                const Date& expiry,
+                                Real rrScale = 0.001,
+                                Real bfScale = 0.001);
+
+std::vector<std::pair<Size, Size> > fxVanillaCrossTerms(const std::vector<std::string>& names);
 
 #endif

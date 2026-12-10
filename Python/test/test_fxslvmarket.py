@@ -400,6 +400,61 @@ class FxMarketChangeTest(unittest.TestCase):
         self.assertEqual(spot.dynamics().name(), "sticky strike")
 
 
+class FxRiskEngineTest(unittest.TestCase):
+    """Greeks as derivatives along market changes (test-suite/fxlocalvol.cpp)."""
+
+    def setUp(self):
+        ql.Settings.instance().evaluationDate = TODAY
+
+    def tearDown(self):
+        ql.Settings.instance().evaluationDate = ql.Date()
+
+    def testAnalyticAgreesWithBumping(self):
+        m = market("EURUSD")
+        expiry = m.pillars()[4]
+        k = m.forward(expiry)
+        changes = ql.fxStandardChanges(m, ql.FxStickyDeltaDynamics())
+        pricer = ql.FxBlackVanillaPricer(ql.Option.Call, k, expiry, 1.0e6)
+        names = [c.name() for c in changes]
+        cross = ql.fxVanillaCrossTerms(names)
+        self.assertEqual([tuple(p) for p in cross], [(1, 2), (2, 1)])
+        a = ql.FxRiskEngine(m, changes).sensitivities(pricer, cross)
+        b = ql.FxRiskEngine(m, changes, ql.FxRiskEngine.Bumped).sensitivities(pricer, cross)
+        self.assertEqual(list(a.names), names)
+        self.assertEqual(a.find("parallel ATM"), 2)
+        self.assertIsNone(a.find("no such change"))
+        self.assertAlmostEqual(a.value, pricer.value(m), delta=1e-8 * a.value)
+        for i in range(len(changes)):
+            self.assertAlmostEqual(a.first[i], b.first[i], delta=1e-4 * abs(b.first[i]) + 1e-3)
+        self.assertAlmostEqual(a.second[1][2], b.second[1][2], delta=1e-3 * abs(b.second[1][2]))
+
+        greeks = ql.fxVanillaGreeks(a, m, expiry)
+        self.assertAlmostEqual(greeks.vega, 0.01 * a.first[2], delta=1e-12 * abs(greeks.vega))
+        self.assertAlmostEqual(greeks.spotDelta, a.first[1] / m.spot(), delta=1e-9 * abs(greeks.spotDelta))
+        # held quotes: moving spot and vol commute, so navva is vanna in other units
+        self.assertAlmostEqual(greeks.navva, 0.01 * m.spot() * greeks.vanna, delta=1e-3 * abs(greeks.navva))
+        # the roll is in the changes, so theta is too; without it, None
+        self.assertIsNotNone(greeks.theta)
+        noRoll = ql.FxRiskEngine(m, changes[1:]).sensitivities(pricer)
+        self.assertIsNone(ql.fxVanillaGreeks(noRoll, m, expiry).theta)
+        self.assertIsNone(ql.fxVanillaGreeks(noRoll, m, expiry).vanna)
+
+    def testLocalVolPricers(self):
+        m = market("EURUSD")
+        expiry = m.pillars()[4]
+        k = m.forward(expiry)
+        option = ql.VanillaOption(ql.PlainVanillaPayoff(ql.Option.Put, k), ql.EuropeanExercise(expiry))
+        black = ql.FxBlackVanillaPricer(option).value(m)
+        lv = ql.FxLocalVolVanillaPricer(option, m, 1.0e6, 50, 100).value(m)
+        frozen = ql.FxFrozenLocalVolVanillaPricer(option, m, 1.0e6, 50, 100).value(m)
+        self.assertAlmostEqual(lv, black, delta=5e-3 * black)
+        self.assertAlmostEqual(frozen, black, delta=5e-3 * black)
+        changes = [ql.FxSpotChange(ql.FxStickyDeltaDynamics())]
+        with self.assertRaises(RuntimeError):
+            ql.FxRiskEngine(m, changes, ql.FxRiskEngine.Analytic).sensitivities(
+                ql.FxLocalVolVanillaPricer(option, m))
+
+
 if __name__ == "__main__":
     print("testing QuantLib", ql.__version__)
     unittest.main(verbosity=2)
