@@ -350,6 +350,56 @@ class FxPairMarketTest(unittest.TestCase):
         self.assertAlmostEqual(m.tradingTimeDomesticCurve().discount(d), m.domesticCurve().discount(d), places=14)
 
 
+class FxMarketChangeTest(unittest.TestCase):
+    """Market changes and the surface dynamics' global form (test-suite/fxlocalvol.cpp)."""
+
+    def setUp(self):
+        ql.Settings.instance().evaluationDate = TODAY
+
+    def tearDown(self):
+        ql.Settings.instance().evaluationDate = ql.Date()
+
+    def testChangesMeasureWhatTheyApply(self):
+        m = market("EURUSD")
+        changes = ql.fxBucketedChanges(m, ql.FxStickyDeltaDynamics())
+        self.assertEqual(len(changes), 2 + 5 * len(TENORS) + 2)
+        self.assertEqual([c.name() for c in changes[:3]], ["roll", "spot (sticky delta)", "1W ATM"])
+        self.assertFalse(changes[0].isDifferentiable())
+        for c in changes[1:]:
+            size = 3.7 * c.step()
+            self.assertAlmostEqual(c.measured(m, c.applied(m, size)), size, delta=1e-12)
+        roll = ql.FxRollChange()
+        self.assertEqual(roll.applied(m, 1.0).asOf(), ql.Date(3, ql.January, 2024))
+        self.assertEqual(roll.measured(m, roll.applied(m, 1.0)), 1.0)
+        rate = ql.FxRateChange(ql.FxRateChange.Foreign)
+        self.assertEqual(rate.curve(), ql.FxRateChange.Foreign)
+        self.assertEqual(rate.name(), "foreign rate")
+        names = [c.name() for c in ql.fxStandardChanges(m, ql.FxStickyStrikeDynamics())]
+        self.assertEqual(names, ["roll", "spot (sticky strike)", "parallel ATM", "risk reversals", "butterflies",
+                                 "domestic rate", "foreign rate"])
+
+    def testSurfaceDynamicsMoveTheMarket(self):
+        m = market("EURUSD")
+        sticky = ql.FxStickyDeltaDynamics()
+        self.assertEqual(sticky.name(), "sticky delta")
+        moved = sticky.marketAfter(m, 1.1 * m.spot())
+        self.assertAlmostEqual(moved.spot(), 1.1 * m.spot(), delta=1e-15)
+        self.assertEqual(list(moved.quotes().atms), list(m.quotes().atms))
+        # sticky strike holds the vols at fixed strikes, up to SABR's fit: 1% of sticky delta's move
+        expiry = m.pillars()[2]
+        k, h = 0.98 * m.forward(expiry), 1e-3
+        strike = ql.FxStickyStrikeDynamics()
+        for x in (h, -h):
+            vol = m.marketVol(expiry, k)
+            byStrike = strike.marketAfter(m, m.spot() * (1 + x)).marketVol(expiry, k) - vol
+            byDelta = sticky.marketAfter(m, m.spot() * (1 + x)).marketVol(expiry, k) - vol
+            self.assertGreater(abs(byDelta), 1e-4)
+            self.assertLess(abs(byStrike), 0.02 * abs(byDelta))
+        spot = ql.FxSpotChange(strike)
+        self.assertEqual(spot.name(), "spot (sticky strike)")
+        self.assertEqual(spot.dynamics().name(), "sticky strike")
+
+
 if __name__ == "__main__":
     print("testing QuantLib", ql.__version__)
     unittest.main(verbosity=2)

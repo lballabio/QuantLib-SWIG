@@ -40,6 +40,8 @@
 #include <ql/experimental/fxslv/fxpairmarket.hpp>
 #include <ql/experimental/fxslv/fxfdvanillaengine.hpp>
 #include <ql/experimental/fxslv/fxvolquotesensitivities.hpp>
+#include <ql/experimental/fxslv/fxsurfacedynamics.hpp>
+#include <ql/experimental/fxslv/fxmarketchange.hpp>
 
 using QuantLib::FxExpiryCut;
 using QuantLib::FxPairConventions;
@@ -76,6 +78,19 @@ using QuantLib::fxRiskReversalShift;
 using QuantLib::fxButterflyShift;
 using QuantLib::fxBucketedShifts;
 using QuantLib::FxVolQuoteSensitivities;
+using QuantLib::FxSurfaceDynamics;
+using QuantLib::FxStickyStrikeDynamics;
+using QuantLib::FxStickyDeltaDynamics;
+using QuantLib::FxSkewStickinessDynamics;
+using QuantLib::FxModelImpliedDynamics;
+using QuantLib::fxSkewStickinessRatio;
+using QuantLib::FxMarketChange;
+using QuantLib::FxSpotChange;
+using QuantLib::FxVolQuoteChange;
+using QuantLib::FxRateChange;
+using QuantLib::FxRollChange;
+using QuantLib::fxStandardChanges;
+using QuantLib::fxBucketedChanges;
 %}
 
 
@@ -510,6 +525,128 @@ class FxVolQuoteSensitivities {
     std::vector<Real> vanillaVegas(const VanillaOption& option, Real notional = 1.0) const;
 };
 
+
+// ---------------------------------------------------------------------------
+// Surface dynamics and Bartlett greeks
+// ---------------------------------------------------------------------------
+
+/* How the vol surface moves with the forward: on each smile,
+   d rho(K) = alpha(K) df + kappa(K) df^2 + eps_b; on the market, marketAfter(). */
+%shared_ptr(FxSurfaceDynamics)
+class FxSurfaceDynamics {
+  private:
+    FxSurfaceDynamics();
+  public:
+    std::string name() const;
+    Real volForwardSensitivity(const FxSmileSection& section, Rate strike) const;
+    Real volForwardConvexity(const FxSmileSection& section, Rate strike) const;
+    FxPairMarket marketAfter(const FxPairMarket& market, Real spot) const;
+};
+
+%shared_ptr(FxStickyStrikeDynamics)
+class FxStickyStrikeDynamics : public FxSurfaceDynamics {
+  public:
+    FxStickyStrikeDynamics();
+};
+
+%shared_ptr(FxStickyDeltaDynamics)
+class FxStickyDeltaDynamics : public FxSurfaceDynamics {
+  public:
+    explicit FxStickyDeltaDynamics(bool convexity = false);
+    bool convexity() const;
+};
+
+%shared_ptr(FxSkewStickinessDynamics)
+class FxSkewStickinessDynamics : public FxSurfaceDynamics {
+  public:
+    explicit FxSkewStickinessDynamics(Real ratio);
+    Real ratio() const;
+};
+
+%shared_ptr(FxModelImpliedDynamics)
+class FxModelImpliedDynamics : public FxSurfaceDynamics {
+  public:
+    explicit FxModelImpliedDynamics(doubleOrNull gammaCost = Null<Real>());
+    doubleOrNull gammaCost() const;
+};
+
+%inline %{
+    //! Black greeks with the dynamics' forward-correlated vol move in delta and gamma.
+    FxForwardGreeks fxBartlettGreeks(const ext::shared_ptr<FxSmileSection>& section,
+                                     const ext::shared_ptr<PlainVanillaPayoff>& payoff,
+                                     const ext::shared_ptr<FxSurfaceDynamics>& dynamics,
+                                     bool forwardPremium = true,
+                                     Real notional = 1.0,
+                                     bool notionalInForeignCurrency = true) {
+        QL_REQUIRE(section, "no smile section given");
+        QL_REQUIRE(payoff, "no payoff given");
+        QL_REQUIRE(dynamics, "no surface dynamics given");
+        return QuantLib::fxBartlettGreeks(*section, *payoff, *dynamics, forwardPremium, notional,
+                                          notionalInForeignCurrency);
+    }
+%}
+
+Real fxSkewStickinessRatio(const FxSmileSection& section, const FxSurfaceDynamics& dynamics);
+
+// ---------------------------------------------------------------------------
+// Market changes: what greeks and P&L explains are along
+// ---------------------------------------------------------------------------
+
+%shared_ptr(FxMarketChange)
+class FxMarketChange {
+  private:
+    FxMarketChange();
+  public:
+    std::string name() const;
+    FxPairMarket applied(const FxPairMarket& market, Real size) const;
+    Real measured(const FxPairMarket& from, const FxPairMarket& to) const;
+    Real step() const;
+    bool isDifferentiable() const;
+};
+
+%template(FxMarketChangeVector) std::vector<ext::shared_ptr<FxMarketChange> >;
+
+%shared_ptr(FxSpotChange)
+class FxSpotChange : public FxMarketChange {
+  public:
+    explicit FxSpotChange(ext::shared_ptr<FxSurfaceDynamics> dynamics, Real step = 1.0e-3);
+    const ext::shared_ptr<FxSurfaceDynamics>& dynamics() const;
+};
+
+%shared_ptr(FxVolQuoteChange)
+class FxVolQuoteChange : public FxMarketChange {
+  public:
+    explicit FxVolQuoteChange(FxVolQuoteShift shift, Real step = 1.0e-3);
+    const FxVolQuoteShift& shift() const;
+};
+
+%shared_ptr(FxRateChange)
+class FxRateChange : public FxMarketChange {
+  public:
+    enum Curve { Domestic, Foreign };
+    explicit FxRateChange(FxRateChange::Curve curve, Real step = 1.0e-4);
+    FxRateChange::Curve curve() const;
+};
+
+%shared_ptr(FxRollChange)
+class FxRollChange : public FxMarketChange {
+  public:
+    FxRollChange();
+};
+
+std::vector<ext::shared_ptr<FxMarketChange> >
+fxStandardChanges(const FxPairMarket& market,
+                  const ext::shared_ptr<FxSurfaceDynamics>& dynamics,
+                  Real spotStep = 1.0e-3,
+                  Real volStep = 1.0e-3,
+                  Real rateStep = 1.0e-4);
+
+std::vector<ext::shared_ptr<FxMarketChange> >
+fxBucketedChanges(const FxPairMarket& market,
+                  const ext::shared_ptr<FxSurfaceDynamics>& dynamics,
+                  Real spotStep = 1.0e-3,
+                  Real volStep = 1.0e-3,
+                  Real rateStep = 1.0e-4);
 
 // ---------------------------------------------------------------------------
 // Local-vol pricing
