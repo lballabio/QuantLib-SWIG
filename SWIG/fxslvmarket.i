@@ -45,6 +45,7 @@
 #include <ql/experimental/fxslv/fxpositionpricer.hpp>
 #include <ql/experimental/fxslv/fxriskengine.hpp>
 #include <ql/experimental/fxslv/fxvanillagreeks.hpp>
+#include <ql/experimental/fxslv/fxpnlexplain.hpp>
 
 using QuantLib::FxExpiryCut;
 using QuantLib::FxPairConventions;
@@ -106,6 +107,9 @@ using QuantLib::FxPremiumAdjustedGreeks;
 using QuantLib::FxVanillaGreeks;
 using QuantLib::fxVanillaGreeks;
 using QuantLib::fxVanillaCrossTerms;
+using QuantLib::FxPnlExplain;
+using QuantLib::fxPnlExplain;
+using QuantLib::fxSpotCrossTerms;
 %}
 
 
@@ -800,5 +804,33 @@ FxVanillaGreeks fxVanillaGreeks(const FxSensitivities& sensitivities,
                                 Real bfScale = 0.001);
 
 std::vector<std::pair<Size, Size> > fxVanillaCrossTerms(const std::vector<std::string>& names);
+
+
+// the P&L explain along market changes
+struct FxPnlExplain {
+    std::vector<std::string> names;
+    Real startValue;
+    Real pathEndValue;
+    Real endValue;
+    Array sizes;
+    Array firstOrder;
+    Array secondOrder;
+    Matrix cross;
+    Real total() const;
+    Real explained() const;
+    Real residual() const;
+    Real expansionResidual() const;
+    Real unspannedResidual() const;
+};
+
+FxPnlExplain fxPnlExplain(const FxRiskEngine& engine,
+                          const FxPositionPricer& pricer,
+                          const FxPairMarket& next,
+                          const std::vector<std::pair<Size, Size> >& crossTerms);
+FxPnlExplain fxPnlExplain(const FxRiskEngine& engine,
+                          const FxPositionPricer& pricer,
+                          const FxPairMarket& next);
+
+std::vector<std::pair<Size, Size> > fxSpotCrossTerms(const FxRiskEngine& engine);
 
 #endif

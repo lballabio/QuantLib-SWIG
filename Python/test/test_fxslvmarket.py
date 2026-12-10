@@ -455,6 +455,36 @@ class FxRiskEngineTest(unittest.TestCase):
                 ql.FxLocalVolVanillaPricer(option, m))
 
 
+class FxPnlExplainTest(unittest.TestCase):
+    """The P&L explain along market changes (test-suite/fxlocalvol.cpp)."""
+
+    def setUp(self):
+        ql.Settings.instance().evaluationDate = TODAY
+
+    def tearDown(self):
+        ql.Settings.instance().evaluationDate = ql.Date()
+
+    def testExplainAddsUp(self):
+        m = market("EURUSD")
+        expiry = m.pillars()[4]
+        pricer = ql.FxBlackVanillaPricer(ql.Option.Call, m.forward(expiry), expiry, 1.0e6)
+        engine = ql.FxRiskEngine(m, ql.fxBucketedChanges(m, ql.FxStickyDeltaDynamics()))
+        rolled = ql.FxRollChange().applied(m, 1.0)
+        ql.Settings.instance().evaluationDate = rolled.asOf()
+        nextMarket = ql.FxSpotChange(ql.FxStickyDeltaDynamics()).applied(rolled, 0.003)
+        ql.Settings.instance().evaluationDate = TODAY
+        e = ql.fxPnlExplain(engine, pricer, nextMarket)
+        self.assertEqual(list(e.names)[:2], ["roll", "spot (sticky delta)"])
+        self.assertEqual(e.sizes[0], 1.0)
+        self.assertAlmostEqual(e.sizes[1], 0.003, delta=1e-12)
+        self.assertAlmostEqual(e.explained() + e.residual(), e.total(), delta=1e-8)
+        self.assertLess(abs(e.residual()), 0.02 * abs(e.total()))
+        self.assertLess(abs(e.unspannedResidual()), 1e-6 * abs(e.total()))
+        spotCross = ql.fxSpotCrossTerms(engine)
+        self.assertEqual(tuple(spotCross[0]), (1, 2))
+        self.assertEqual(ql.Settings.instance().evaluationDate, TODAY)
+
+
 if __name__ == "__main__":
     print("testing QuantLib", ql.__version__)
     unittest.main(verbosity=2)
