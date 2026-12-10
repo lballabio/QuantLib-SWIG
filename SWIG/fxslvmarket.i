@@ -93,6 +93,8 @@ using QuantLib::FxSpotChange;
 using QuantLib::FxVolQuoteChange;
 using QuantLib::FxRateChange;
 using QuantLib::FxRollChange;
+using QuantLib::FxDecayChange;
+using QuantLib::FxRollDownChange;
 using QuantLib::fxStandardChanges;
 using QuantLib::fxBucketedChanges;
 using QuantLib::FxBlackInputs;
@@ -493,6 +495,7 @@ class FxPairMarket {
     FxPairMarket withValuationTime(Real valuationTime) const;
     FxPairMarket smileStrangles() const;
     FxPairMarket rolled(const Date& next) const;
+    FxPairMarket decayed(const Date& next) const;
 };
 
 
@@ -654,6 +657,19 @@ class FxRollChange : public FxMarketChange {
     FxRollChange();
 };
 
+%shared_ptr(FxDecayChange)
+class FxDecayChange : public FxMarketChange {
+  public:
+    FxDecayChange();
+};
+
+%shared_ptr(FxRollDownChange)
+class FxRollDownChange : public FxMarketChange {
+  public:
+    explicit FxRollDownChange(FxPairMarket base);
+    const FxPairMarket& base() const;
+};
+
 std::vector<ext::shared_ptr<FxMarketChange> >
 fxStandardChanges(const FxPairMarket& market,
                   const ext::shared_ptr<FxSurfaceDynamics>& dynamics,
@@ -789,6 +805,8 @@ struct FxVanillaGreeks {
     doubleOrNull spotGamma;
     doubleOrNull fwdGamma;
     doubleOrNull theta;
+    doubleOrNull thetaDecay;
+    doubleOrNull thetaRollDown;
     doubleOrNull vega;
     doubleOrNull rega;
     doubleOrNull sega;

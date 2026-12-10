@@ -362,20 +362,29 @@ class FxMarketChangeTest(unittest.TestCase):
     def testChangesMeasureWhatTheyApply(self):
         m = market("EURUSD")
         changes = ql.fxBucketedChanges(m, ql.FxStickyDeltaDynamics())
-        self.assertEqual(len(changes), 2 + 5 * len(TENORS) + 2)
-        self.assertEqual([c.name() for c in changes[:3]], ["roll", "spot (sticky delta)", "1W ATM"])
+        self.assertEqual(len(changes), 3 + 5 * len(TENORS) + 2)
+        self.assertEqual([c.name() for c in changes[:4]], ["decay", "roll-down", "spot (sticky delta)", "1W ATM"])
         self.assertFalse(changes[0].isDifferentiable())
-        for c in changes[1:]:
+        self.assertFalse(changes[1].isDifferentiable())
+        for c in changes[2:]:
             size = 3.7 * c.step()
             self.assertAlmostEqual(c.measured(m, c.applied(m, size)), size, delta=1e-12)
         roll = ql.FxRollChange()
         self.assertEqual(roll.applied(m, 1.0).asOf(), ql.Date(3, ql.January, 2024))
         self.assertEqual(roll.measured(m, roll.applied(m, 1.0)), 1.0)
+        # the decay, then the roll-down from the same market, make the roll
+        decayed = ql.FxDecayChange().applied(m, 1.0)
+        self.assertEqual(decayed.asOf(), roll.applied(m, 1.0).asOf())
+        rollDown = ql.FxRollDownChange(m)
+        self.assertEqual(rollDown.measured(decayed, decayed), 1.0)
+        walked, rolled, again = rollDown.applied(decayed, 1.0), roll.applied(m, 1.0), m.decayed(decayed.asOf())
+        self.assertEqual(list(walked.quotes().atms), list(rolled.quotes().atms))
+        self.assertEqual(list(again.quotes().atms), list(decayed.quotes().atms))
         rate = ql.FxRateChange(ql.FxRateChange.Foreign)
         self.assertEqual(rate.curve(), ql.FxRateChange.Foreign)
         self.assertEqual(rate.name(), "foreign rate")
         names = [c.name() for c in ql.fxStandardChanges(m, ql.FxStickyStrikeDynamics())]
-        self.assertEqual(names, ["roll", "spot (sticky strike)", "parallel ATM", "risk reversals", "butterflies",
+        self.assertEqual(names, ["decay", "roll-down", "spot (sticky strike)", "parallel ATM", "risk reversals", "butterflies",
                                  "domestic rate", "foreign rate"])
 
     def testSurfaceDynamicsMoveTheMarket(self):
@@ -417,25 +426,27 @@ class FxRiskEngineTest(unittest.TestCase):
         pricer = ql.FxBlackVanillaPricer(ql.Option.Call, k, expiry, 1.0e6)
         names = [c.name() for c in changes]
         cross = ql.fxVanillaCrossTerms(names)
-        self.assertEqual([tuple(p) for p in cross], [(1, 2), (2, 1)])
+        self.assertEqual([tuple(p) for p in cross], [(2, 3), (3, 2)])
         a = ql.FxRiskEngine(m, changes).sensitivities(pricer, cross)
         b = ql.FxRiskEngine(m, changes, ql.FxRiskEngine.Bumped).sensitivities(pricer, cross)
         self.assertEqual(list(a.names), names)
-        self.assertEqual(a.find("parallel ATM"), 2)
+        self.assertEqual(a.find("parallel ATM"), 3)
         self.assertIsNone(a.find("no such change"))
         self.assertAlmostEqual(a.value, pricer.value(m), delta=1e-8 * a.value)
         for i in range(len(changes)):
             self.assertAlmostEqual(a.first[i], b.first[i], delta=1e-4 * abs(b.first[i]) + 1e-3)
-        self.assertAlmostEqual(a.second[1][2], b.second[1][2], delta=1e-3 * abs(b.second[1][2]))
+        self.assertAlmostEqual(a.second[2][3], b.second[2][3], delta=1e-3 * abs(b.second[2][3]))
 
         greeks = ql.fxVanillaGreeks(a, m, expiry)
-        self.assertAlmostEqual(greeks.vega, 0.01 * a.first[2], delta=1e-12 * abs(greeks.vega))
-        self.assertAlmostEqual(greeks.spotDelta, a.first[1] / m.spot(), delta=1e-9 * abs(greeks.spotDelta))
+        self.assertAlmostEqual(greeks.vega, 0.01 * a.first[3], delta=1e-12 * abs(greeks.vega))
+        self.assertAlmostEqual(greeks.spotDelta, a.first[2] / m.spot(), delta=1e-9 * abs(greeks.spotDelta))
         # held quotes: moving spot and vol commute, so navva is vanna in other units
         self.assertAlmostEqual(greeks.navva, 0.01 * m.spot() * greeks.vanna, delta=1e-3 * abs(greeks.navva))
-        # the roll is in the changes, so theta is too; without it, None
-        self.assertIsNotNone(greeks.theta)
-        noRoll = ql.FxRiskEngine(m, changes[1:]).sensitivities(pricer)
+        # the decay and roll-down are in the changes, so theta is too, split; without them, None
+        self.assertEqual(greeks.theta, greeks.thetaDecay + greeks.thetaRollDown)
+        self.assertEqual(greeks.thetaDecay, a.first[0])
+        self.assertLess(greeks.thetaDecay, 0.0)
+        noRoll = ql.FxRiskEngine(m, changes[2:]).sensitivities(pricer)
         self.assertIsNone(ql.fxVanillaGreeks(noRoll, m, expiry).theta)
         self.assertIsNone(ql.fxVanillaGreeks(noRoll, m, expiry).vanna)
 
@@ -474,18 +485,19 @@ class FxPnlExplainTest(unittest.TestCase):
         nextMarket = ql.FxSpotChange(ql.FxStickyDeltaDynamics()).applied(rolled, 0.003)
         ql.Settings.instance().evaluationDate = TODAY
         e = ql.fxPnlExplain(engine, pricer, nextMarket)
-        self.assertEqual(list(e.names)[:2], ["roll", "spot (sticky delta)"])
+        self.assertEqual(list(e.names)[:3], ["decay", "roll-down", "spot (sticky delta)"])
         self.assertEqual(e.sizes[0], 1.0)
-        self.assertAlmostEqual(e.sizes[1], 0.003, delta=1e-12)
+        self.assertEqual(e.sizes[1], 1.0)
+        self.assertAlmostEqual(e.sizes[2], 0.003, delta=1e-12)
         self.assertAlmostEqual(e.explained() + e.residual(), e.total(), delta=1e-8)
         self.assertLess(abs(e.residual()), 0.02 * abs(e.total()))
         self.assertLess(abs(e.unspannedResidual()), 1e-6 * abs(e.total()))
         spotCross = ql.fxSpotCrossTerms(engine)
-        self.assertEqual(tuple(spotCross[0]), (1, 2))
+        self.assertEqual(tuple(spotCross[0]), (2, 3))
         self.assertEqual(ql.Settings.instance().evaluationDate, TODAY)
         # the quotes' lines summed by kind, for display
         byKind = ql.fxPnlExplainByKind(e)
-        self.assertEqual(list(byKind.names)[2:5], ["ATM", "risk reversals", "butterflies"])
+        self.assertEqual(list(byKind.names)[3:6], ["ATM", "risk reversals", "butterflies"])
         self.assertAlmostEqual(byKind.explained(), e.explained(), delta=1e-8)
         self.assertEqual(byKind.total(), e.total())
 
