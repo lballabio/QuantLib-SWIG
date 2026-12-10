@@ -213,10 +213,9 @@ class FxPairMarketTest(unittest.TestCase):
                             k = moneyness * section.forward()
                             self.assertAlmostEqual(m.marketVol(expiry, k), section.volByStrike(k), delta=1e-10)
 
-    @unittest.expectedFailure
     def testCostFlatDynamicsCalibratesShortTenors(self):
-        """Known failure of the C++: on these quotes the flat-dynamics cost model doesn't calibrate
-        at the 1W and 1M pillars ("root not bracketed"); SABR and polynomial do."""
+        """The flat-dynamics cost model calibrates at every pillar, the 1W and 1M ones included
+        (it used to fail there, "root not bracketed", from wrong roots of its quartic)."""
         m = market("EURUSD", ql.FxVolSurfaceConfig(ql.FxSmileModel.CostFlatDynamics))
         for section in m.volSurface().pillarSmileSections():
             self.assertLess(section.calibrationError(), 50e-4)
