@@ -110,6 +110,7 @@ using QuantLib::fxVanillaCrossTerms;
 using QuantLib::FxPnlExplain;
 using QuantLib::fxPnlExplain;
 using QuantLib::fxSpotCrossTerms;
+using QuantLib::fxPnlExplainByKind;
 %}
 
 
@@ -832,5 +833,7 @@ FxPnlExplain fxPnlExplain(const FxRiskEngine& engine,
                           const FxPairMarket& next);
 
 std::vector<std::pair<Size, Size> > fxSpotCrossTerms(const FxRiskEngine& engine);
+
+FxPnlExplain fxPnlExplainByKind(const FxPnlExplain& explain);
 
 #endif

@@ -483,6 +483,11 @@ class FxPnlExplainTest(unittest.TestCase):
         spotCross = ql.fxSpotCrossTerms(engine)
         self.assertEqual(tuple(spotCross[0]), (1, 2))
         self.assertEqual(ql.Settings.instance().evaluationDate, TODAY)
+        # the quotes' lines summed by kind, for display
+        byKind = ql.fxPnlExplainByKind(e)
+        self.assertEqual(list(byKind.names)[2:5], ["ATM", "risk reversals", "butterflies"])
+        self.assertAlmostEqual(byKind.explained(), e.explained(), delta=1e-8)
+        self.assertEqual(byKind.total(), e.total())
 
 
 if __name__ == "__main__":
