@@ -20,6 +20,7 @@
 # FxVarianceSurface and FxPairMarket. Dates, quotes and expected values are
 # those of test-suite/fxlocalvol.cpp where it has them.
 
+import gc
 import math
 import unittest
 
@@ -358,6 +359,36 @@ class FxMarketChangeTest(unittest.TestCase):
 
     def tearDown(self):
         ql.Settings.instance().evaluationDate = ql.Date()
+
+    def testAccessorsOutliveTheirMarket(self):
+        # the accessors return copies: what they return stays valid once
+        # the market, a temporary here, is gone
+        m = market("EURUSD")
+        expected = list(m.quotes().atms)
+        quotes, conventions, pillars, asOf = m.quotes(), m.conventions(), m.pillars(), m.asOf()
+        del m
+        gc.collect()
+        junk = [market("EURUSD") for _ in range(3)]  # reuse the freed memory
+        self.assertEqual(list(quotes.atms), expected)
+        self.assertEqual(conventions.name(), "EURUSD")
+        self.assertEqual(asOf, TODAY)
+        self.assertEqual(len(pillars), len(TENORS))
+        del junk
+        rolled = ql.FxRollChange().applied(market("EURUSD"), 1.0)
+        expectedRolled = list(rolled.quotes().atms)
+        for _ in range(20):
+            self.assertEqual(list(ql.FxRollChange().applied(market("EURUSD"), 1.0).quotes().atms),
+                             expectedRolled)
+            self.assertEqual(ql.FxRollChange().applied(market("EURUSD"), 1.0).asOf(),
+                             ql.Date(3, ql.January, 2024))
+
+    def testEngineTakesARollDownFromItsOwnMarket(self):
+        m = market("EURUSD")
+        self.assertTrue(ql.FxRiskEngine(m, []).market().isCopyOf(m))
+        self.assertFalse(market("EURUSD").isCopyOf(m))
+        ql.FxRiskEngine(m, ql.fxStandardChanges(m, ql.FxStickyDeltaDynamics()))
+        with self.assertRaises(RuntimeError):
+            ql.FxRiskEngine(market("EURUSD"), ql.fxStandardChanges(m, ql.FxStickyDeltaDynamics()))
 
     def testChangesMeasureWhatTheyApply(self):
         m = market("EURUSD")

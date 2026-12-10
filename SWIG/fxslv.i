@@ -90,8 +90,8 @@ class FxSettleConvention {
   public:
     explicit FxSettleConvention(Calendar calendar, Natural spotLag = 2);
     FxSettleConvention(Calendar spotLagCalendar, Calendar calendar, Natural spotLag);
-    const Calendar& calendar() const;
-    const Calendar& spotLagCalendar() const;
+    Calendar calendar() const;
+    Calendar spotLagCalendar() const;
     Natural spotLag() const;
     bool isValueDate(const Date& d) const;
     Date valueDate(const Date& tradeDate) const;
@@ -191,10 +191,10 @@ class FxRrBfQuotes : public FxSmileQuotes {
                  std::vector<Handle<Quote> > butterflies,
                  std::vector<Real> deltas,
                  FxRrBfQuotes::FlyType flyType);
-    const Handle<Quote>& atm() const;
-    const std::vector<Handle<Quote> >& riskReversals() const;
-    const std::vector<Handle<Quote> >& butterflies() const;
-    const std::vector<Real>& deltas() const;
+    Handle<Quote> atm() const;
+    std::vector<Handle<Quote> > riskReversals() const;
+    std::vector<Handle<Quote> > butterflies() const;
+    std::vector<Real> deltas() const;
     FxRrBfQuotes::FlyType flyType() const;
 };
 
@@ -202,7 +202,7 @@ class FxRrBfQuotes : public FxSmileQuotes {
 class FxDeltaVolQuotes : public FxSmileQuotes {
   public:
     explicit FxDeltaVolQuotes(std::vector<Handle<DeltaVolQuote> > quotes);
-    const std::vector<Handle<DeltaVolQuote> >& quotes() const;
+    std::vector<Handle<DeltaVolQuote> > quotes() const;
 };
 
 #if defined(SWIGCSHARP)
@@ -335,7 +335,7 @@ class FxSmileSection : public SmileSection {
     Real maxCallDelta() const;
     const ext::shared_ptr<FxSmileQuotes>& smileQuotes() const;
 
-    const Array& calibrationResiduals() const;
+    Array calibrationResiduals() const;
     Real calibrationError() const;
 
     bool hasFitSensitivities() const;
@@ -467,7 +467,7 @@ class FxCostSmileSection : public FxSmileSectionByStrike {
                        bool weightedCalibrationFlag = true);
     bool weightedCalibration() const;
     Real alpha() const;
-    const std::vector<Real>& costs() const;
+    std::vector<Real> costs() const;
     std::vector<Real> costs(Real gammaCost) const;
     std::vector<Real> dollarCosts(Real strike,
                                   bool forwardPremium = true,
@@ -615,7 +615,7 @@ class FxStickyDeltaSolver {
     Real totalVol(Real x) const;
     Real slope(Real x) const;
     Real convexity(Real x) const;
-    const std::vector<Real>& costs() const;
+    std::vector<Real> costs() const;
     bool hasCosts(const std::vector<Real>& costs) const;
     bool premiumAdjust() const;
     Real minLogMoneyness() const;

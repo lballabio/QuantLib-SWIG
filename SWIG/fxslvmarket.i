@@ -120,6 +120,25 @@ using QuantLib::fxPnlExplainByKind;
 // Conventions
 // ---------------------------------------------------------------------------
 
+// Struct members are read as copies.  By default SWIG reads a member of
+// class type as a pointer into its struct, which dangles once the struct
+// is freed; a temporary, such as the copy market.quotes() returns, is
+// freed as soon as its member is read, so market.quotes().atms read freed
+// memory.  With natural variables, vector and string members convert to
+// tuples and strings; members of the class types below are copied.  Both
+// are switched off at the end of this file.
+%naturalvar;
+%define FX_COPY_ON_READ(T)
+%typemap(out) const T& %{
+    $result = SWIG_NewPointerObj(new T(*$1), $descriptor(T*), SWIG_POINTER_OWN);
+%}
+%enddef
+FX_COPY_ON_READ(Date)
+FX_COPY_ON_READ(FxVolQuotes)
+FX_COPY_ON_READ(FxPremiumAdjustedGreeks)
+FX_COPY_ON_READ(Array)
+FX_COPY_ON_READ(Matrix)
+
 class FxExpiryCut {
   public:
     explicit FxExpiryCut(Natural hour, Natural minute = 0);
@@ -145,14 +164,14 @@ class FxPairConventions {
                       FxRrBfQuotes::FlyType flyType,
                       DeltaVolQuote::DeltaType longDatedDeltaType,
                       const Period& longDatedAfter = 1 * Years);
-    const std::string& foreignCurrency() const;
-    const std::string& domesticCurrency() const;
+    std::string foreignCurrency() const;
+    std::string domesticCurrency() const;
     std::string name() const;
-    const FxSettleConvention& settlement() const;
-    const FxExpiryCut& cut() const;
+    FxSettleConvention settlement() const;
+    FxExpiryCut cut() const;
     DeltaVolQuote::DeltaType deltaType() const;
     DeltaVolQuote::DeltaType longDatedDeltaType() const;
-    const Period& longDatedAfter() const;
+    Period longDatedAfter() const;
     DeltaVolQuote::DeltaType deltaType(const Date& tradeDate, const Date& expiry) const;
     DeltaVolQuote::AtmType atmType() const;
     FxRrBfQuotes::FlyType flyType() const;
@@ -177,7 +196,7 @@ class TradingTimeEvent {
   public:
     Real start() const;
     Real end() const;
-    const Handle<Quote>& weight() const;
+    Handle<Quote> weight() const;
     Real released(Real day) const;
     Real releaseRate(Real day) const;
     bool allowsNegativeWeight() const;
@@ -216,7 +235,7 @@ class TradingTimeTermStructure : public TermStructure {
     Time tradingTime(Time t) const;
     Time calendarTime(Time tradingTime) const;
     Real holidayWeight() const;
-    const std::vector<ext::shared_ptr<TradingTimeEvent> >& events() const;
+    std::vector<ext::shared_ptr<TradingTimeEvent> > events() const;
     std::vector<std::pair<Time, Time> > eventIntervals() const;
 };
 
@@ -236,8 +255,8 @@ class TradingTimeYieldTermStructure : public YieldTermStructure {
   public:
     TradingTimeYieldTermStructure(Handle<YieldTermStructure> curve,
                                   Handle<TradingTimeTermStructure> tradingTime);
-    const Handle<YieldTermStructure>& calendarTimeCurve() const;
-    const Handle<TradingTimeTermStructure>& tradingTime() const;
+    Handle<YieldTermStructure> calendarTimeCurve() const;
+    Handle<TradingTimeTermStructure> tradingTime() const;
 };
 
 
@@ -329,18 +348,18 @@ class FxVarianceSurface : public BlackVolTermStructure {
     Real fwd(Time t) const;
     FxSmileModel smileModel() const;
     FxVolInterpolation interpolation() const;
-    const FxPairConventions& conventions() const;
+    FxPairConventions conventions() const;
     Handle<Quote> spot() const;
-    const std::vector<ext::shared_ptr<FxSmileSection> >& pillarSmileSections() const;
-    const std::vector<Date>& pillarDates() const;
+    std::vector<ext::shared_ptr<FxSmileSection> > pillarSmileSections() const;
+    std::vector<Date> pillarDates() const;
     ext::shared_ptr<FxSmileSection> pillarSmileSection(Size pillar) const;
-    const FxSettleConvention& settlement() const;
-    const FxExpiryCut& expiryCut() const;
+    FxSettleConvention settlement() const;
+    FxExpiryCut expiryCut() const;
     Volatility marketVol(const Date& expiry, Real strike) const;
     Time expiryTime(const Date& expiry, const FxExpiryCut& cut) const;
     Real varianceToCut(const Date& expiry, Real strike, const FxExpiryCut& cut) const;
     Volatility marketVol(const Date& expiry, Real strike, const FxExpiryCut& cut) const;
-    const Handle<TradingTimeTermStructure>& tradingTimeStructure() const;
+    Handle<TradingTimeTermStructure> tradingTimeStructure() const;
     Handle<YieldTermStructure> domesticDiscountCurve() const;
     Handle<YieldTermStructure> foreignDiscountCurve() const;
 };
@@ -442,17 +461,18 @@ class FxPairMarket {
                  FxVolSurfaceConfig config = FxVolSurfaceConfig());
 
     // market data
-    const Date& asOf() const;
-    const FxPairConventions& conventions() const;
+    bool isCopyOf(const FxPairMarket& other) const;
+    Date asOf() const;
+    FxPairConventions conventions() const;
     Real spot() const;
-    const Handle<Quote>& spotQuote() const;
-    const Handle<YieldTermStructure>& foreignCurve() const;
-    const Handle<YieldTermStructure>& domesticCurve() const;
-    const FxVolQuotes& quotes() const;
-    const std::vector<FxVolEvent>& events() const;
+    Handle<Quote> spotQuote() const;
+    Handle<YieldTermStructure> foreignCurve() const;
+    Handle<YieldTermStructure> domesticCurve() const;
+    FxVolQuotes quotes() const;
+    std::vector<FxVolEvent> events() const;
     Real valuationTime() const;
-    const FxVolSurfaceConfig& config() const;
-    const std::vector<Date>& pillars() const;
+    FxVolSurfaceConfig config() const;
+    std::vector<Date> pillars() const;
 
     // forwards
     std::pair<DiscountFactor, DiscountFactor> settlementDiscounts(const Date& expiry) const;
@@ -478,10 +498,10 @@ class FxPairMarket {
                                 FxSmileSensitivityMethod::ImplicitFunction) const;
 
     // the market on the trading-time clock
-    const Handle<TradingTimeTermStructure>& tradingTime() const;
+    Handle<TradingTimeTermStructure> tradingTime() const;
     DayCounter tradingTimeDayCounter() const;
-    const Handle<YieldTermStructure>& tradingTimeDomesticCurve() const;
-    const Handle<YieldTermStructure>& tradingTimeForeignCurve() const;
+    Handle<YieldTermStructure> tradingTimeDomesticCurve() const;
+    Handle<YieldTermStructure> tradingTimeForeignCurve() const;
     ext::shared_ptr<GeneralizedBlackScholesProcess> blackProcess() const;
     ext::shared_ptr<GeneralizedBlackScholesProcess>
     localVolProcess(doubleOrNull fallback = Null<Real>()) const;
@@ -536,11 +556,11 @@ class FxVolQuoteSensitivities {
     FxVolQuoteSensitivities(FxPairMarket market,
                             std::vector<FxVolQuoteShift> shifts,
                             std::vector<Real> steps = std::vector<Real>(1, 1.0e-3));
-    const FxPairMarket& market() const;
+    FxPairMarket market() const;
     Size size() const;
-    const FxVolQuoteShift& shift(Size i) const;
+    FxVolQuoteShift shift(Size i) const;
     Real step(Size i) const;
-    const FxPairMarket& shifted(Size i, bool up) const;
+    FxPairMarket shifted(Size i, bool up) const;
     static Real totalVol(const FxPairMarket& market, const Date& expiry, Real strike);
     Real totalVolSensitivity(Size i, const Date& expiry, Real strike) const;
     Real totalVolConvexity(Size i, const Date& expiry, Real strike) const;
@@ -640,7 +660,7 @@ class FxSpotChange : public FxMarketChange {
 class FxVolQuoteChange : public FxMarketChange {
   public:
     explicit FxVolQuoteChange(FxVolQuoteShift shift, Real step = 1.0e-3);
-    const FxVolQuoteShift& shift() const;
+    FxVolQuoteShift shift() const;
 };
 
 %shared_ptr(FxRateChange)
@@ -667,7 +687,7 @@ class FxDecayChange : public FxMarketChange {
 class FxRollDownChange : public FxMarketChange {
   public:
     explicit FxRollDownChange(FxPairMarket base);
-    const FxPairMarket& base() const;
+    FxPairMarket base() const;
 };
 
 std::vector<ext::shared_ptr<FxMarketChange> >
@@ -741,7 +761,7 @@ class FxLocalVolVanillaPricer : public FxPositionPricer {
                             Size tGrid = 100,
                             Size xGrid = 100,
                             doubleOrNull localVolFallback = Null<Real>());
-    const FxPairMarket& market() const;
+    FxPairMarket market() const;
     Real notional() const;
 };
 
@@ -783,8 +803,8 @@ class FxRiskEngine {
     FxSensitivities sensitivities(
         const FxPositionPricer& pricer,
         const std::vector<std::pair<Size, Size> >& crossTerms = std::vector<std::pair<Size, Size> >()) const;
-    const FxPairMarket& market() const;
-    const std::vector<ext::shared_ptr<FxMarketChange> >& changes() const;
+    FxPairMarket market() const;
+    std::vector<ext::shared_ptr<FxMarketChange> > changes() const;
     std::vector<std::string> names() const;
     FxRiskEngine::Method method() const;
 };
@@ -853,5 +873,12 @@ FxPnlExplain fxPnlExplain(const FxRiskEngine& engine,
 std::vector<std::pair<Size, Size> > fxSpotCrossTerms(const FxRiskEngine& engine);
 
 FxPnlExplain fxPnlExplainByKind(const FxPnlExplain& explain);
+
+%feature("naturalvar", "0");
+%typemap(out) const Date&;
+%typemap(out) const FxVolQuotes&;
+%typemap(out) const FxPremiumAdjustedGreeks&;
+%typemap(out) const Array&;
+%typemap(out) const Matrix&;
 
 #endif
