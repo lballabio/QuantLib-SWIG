@@ -315,6 +315,46 @@ class InflationTest(unittest.TestCase):
             delta=EPSILON)
 
 
+class InflationPaymentConventionTest(unittest.TestCase):
+    """Payment dates are adjusted as in C++ (ModifiedFollowing) by default"""
+
+    def setUp(self):
+        # the first period ends on Sunday, November 30th, 2025;
+        # Following would move its payment into December
+        self.schedule = ql.Schedule(
+            ql.Date(30, ql.November, 2024), ql.Date(30, ql.November, 2026),
+            ql.Period(1, ql.Years), CAL, ql.Unadjusted, ql.Unadjusted,
+            ql.DateGeneration.Backward, False)
+        self.expected_payment_date = ql.Date(28, ql.November, 2025)
+        self.yoy_index = ql.YYEUHICP()
+
+    def test_yoy_inflation_leg_default_payment_convention(self):
+        """Testing default payment convention of yoyInflationLeg"""
+
+        leg = ql.yoyInflationLeg(
+            self.schedule, CAL, self.yoy_index, OBSERVATION_LAG,
+            ql.CPI.Flat, [1.e6], DAY_COUNTER)
+        self.assertEqual(leg[0].date(), self.expected_payment_date)
+
+    def test_cpi_leg_default_payment_convention(self):
+        """Testing default payment convention of CPILeg"""
+
+        leg = ql.CPILeg(
+            [1.e6], self.schedule, ql.EUHICP(), 100.0, OBSERVATION_LAG,
+            fixedRates=[0.01])
+        self.assertEqual(leg[0].date(), self.expected_payment_date)
+
+    def test_yoy_inflation_swap_default_payment_convention(self):
+        """Testing default payment convention of YearOnYearInflationSwap"""
+
+        swap = ql.YearOnYearInflationSwap(
+            ql.Swap.Payer, 1.e6, self.schedule, 0.02, DAY_COUNTER,
+            self.schedule, self.yoy_index, OBSERVATION_LAG, ql.CPI.Flat,
+            0.0, DAY_COUNTER, CAL)
+        self.assertEqual(swap.fixedLeg()[0].date(), self.expected_payment_date)
+        self.assertEqual(swap.yoyLeg()[0].date(), self.expected_payment_date)
+
+
 if __name__ == '__main__':
     print("testing QuantLib", ql.__version__)
     unittest.main(verbosity=2)
