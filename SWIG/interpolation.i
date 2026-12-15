@@ -29,8 +29,8 @@
 
 #if !defined(SWIGR)
 namespace std {
-    %template(SizeRealPair) pair<Size,Real>;
-    %template(SizeRealPairVector) vector<pair<Size,Real> >;
+    %template(UnsignedIntRealPair) pair<unsigned int,Real>;
+    %template(UnsignedIntRealPairVector) vector<pair<unsigned int,Real> >;
 }
 #endif
 
@@ -84,8 +84,13 @@ class Safe##T {
         this interpolation.  Outside the interpolation range the
         weights refer to the interpolant's own extension.
     */
-    std::vector<std::pair<Size,Real> > nodeSensitivities(
-        Real x, bool extrapolate = false) const;
+    %extend {
+        std::vector<std::pair<unsigned int,Real> > nodeSensitivities(
+                                            Real x, bool extrapolate = false) const {
+            return to_vector<std::pair<unsigned int,Real>>(
+                                           $self->nodeSensitivities(x, extrapolate));
+        }
+    }
     #endif
 };
 %enddef
