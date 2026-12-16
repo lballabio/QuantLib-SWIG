@@ -126,7 +126,7 @@ jobs:
     - name: Build QuantLib wheels
       uses: pypa/cibuildwheel@v4.3
       env:
-        CIBW_SKIP: cp3??t-*
+        CIBW_SKIP: cp3??t-* pp311-*
         CIBW_ENABLE: pypy
         CXXFLAGS: -std=c++17 -g0 -O3
         MACOSX_DEPLOYMENT_TARGET: 10.13
@@ -226,7 +226,7 @@ jobs:
         QL_DIR: C:\local\QuantLib-${{ needs.detect-version.outputs.version }}
         INCLUDE: C:\local\boost
         QL_STATIC_RUNTIME: 1
-        CIBW_SKIP: cp3??t-*
+        CIBW_SKIP: cp3??t-* pp311-*
         CIBW_ENABLE: pypy
         CIBW_ARCHS_WINDOWS: ${{ matrix.arch }}
         CIBW_BUILD_VERBOSITY: 2
@@ -329,7 +329,7 @@ jobs:
       uses: pypa/cibuildwheel@v4.3
       env:
         CIBW_BUILD: "*-${{ matrix.image }}*"
-        CIBW_SKIP: cp3??t-*
+        CIBW_SKIP: cp3??t-* pp311-*
         CIBW_ENABLE: ${{ matrix.image != 'manylinux' && 'pypy' || '' }}
         CIBW_ARCHS_LINUX: ${{ matrix.arch }}
         CIBW_BUILD_VERBOSITY: 2
