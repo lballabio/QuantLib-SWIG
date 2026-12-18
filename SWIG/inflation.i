@@ -265,6 +265,17 @@ export_yii_instance(YYUKRPI);
 export_yii_instance(YYUSCPI);
 export_yii_instance(YYZACPI);
 
+%{
+using QuantLib::YYAUCPI;
+%}
+%shared_ptr(YYAUCPI)
+class YYAUCPI : public YoYInflationIndex {
+  public:
+    YYAUCPI(Frequency frequency,
+            bool revised,
+            const Handle<YoYInflationTermStructure>& h = {});
+};
+
 
 // utilities
 
