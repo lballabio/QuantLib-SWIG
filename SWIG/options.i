@@ -134,6 +134,13 @@ class DeltaVolQuote : public Quote {
     DeltaType deltaType() const;
 };
 
+#if defined(SWIGCSHARP)
+%typemap(cscode) std::optional<DeltaVolQuote::DeltaType> %{
+    public static implicit operator OptionalDeltaType(DeltaVolQuote.DeltaType deltaType) => new OptionalDeltaType(deltaType);
+%}
+%template(OptionalDeltaType) std::optional<DeltaVolQuote::DeltaType>;
+#endif
+
 %template(DeltaVolQuoteHandle) Handle<DeltaVolQuote>;
 %template(RelinkableDeltaVolQuoteHandle) RelinkableHandle<DeltaVolQuote>;
 
