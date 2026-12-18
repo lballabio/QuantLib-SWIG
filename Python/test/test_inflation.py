@@ -315,6 +315,21 @@ class InflationTest(unittest.TestCase):
             delta=EPSILON)
 
 
+class YYAUCPITest(unittest.TestCase):
+    def testInspectors(self):
+        """Testing quoted year-on-year AU CPI inspectors"""
+
+        index = ql.YYAUCPI(ql.Quarterly, False)
+
+        self.assertEqual(index.familyName(), "YY_CPI")
+        self.assertEqual(index.region().name(), "Australia")
+        self.assertFalse(index.revised())
+        self.assertEqual(index.frequency(), ql.Quarterly)
+        self.assertEqual(index.availabilityLag(), ql.Period(2, ql.Months))
+        self.assertEqual(index.currency().code(), "AUD")
+        self.assertFalse(index.ratio())
+
+
 if __name__ == '__main__':
     print("testing QuantLib", ql.__version__)
     unittest.main(verbosity=2)
