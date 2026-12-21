@@ -570,6 +570,20 @@ class PiecewiseBlackVarianceSurface : public BlackVolTermStructure {
 
 // vol surface based on a grid of quotes at fixed deltas
 
+#if defined(SWIGPYTHON)
+%define QL_TYPECHECK_DELTATYPE       8220    %enddef
+%typemap(in) std::optional<DeltaVolQuote::DeltaType> %{
+    if ($input == Py_None)
+        $1 = std::nullopt;
+    else if (PyLong_Check($input))
+        $1 = (DeltaVolQuote::DeltaType)PyLong_AsLong($input);
+    else
+        SWIG_exception(SWIG_TypeError, "int expected");
+%}
+%typecheck (QL_TYPECHECK_DELTATYPE) std::optional<DeltaVolQuote::DeltaType> %{
+    $1 = (PyLong_Check($input) || $input == Py_None) ? 1 : 0;
+%}
+#endif
 
 %{
 using QuantLib::BlackVolatilitySurfaceDelta;
