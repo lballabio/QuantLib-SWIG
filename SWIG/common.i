@@ -148,6 +148,11 @@ class RelinkableHandle : public Handle<T> {
     explicit RelinkableHandle(const ext::shared_ptr<T>& p, bool registerAsObserver = true);
     void linkTo(const ext::shared_ptr<T>& h, bool registerAsObserver = true);
     void reset();
+    %extend {        
+        bool sharesLinkWith(const Handle<T>& other) const {
+            return *self == other;
+        }
+    }
 };
 
 %define swigr_list_converter(ContainerRType,
