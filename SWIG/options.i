@@ -108,43 +108,6 @@ class StrikedTypePayoff : public TypePayoff
 };
 
 
-%{
-using QuantLib::DeltaVolQuote;
-%}
-
-%shared_ptr(DeltaVolQuote)
-
-class DeltaVolQuote : public Quote {
-  public:
-    enum DeltaType { Spot, Fwd, PaSpot, PaFwd };
-    enum AtmType { AtmNull, AtmSpot, AtmFwd, AtmDeltaNeutral,
-                   AtmVegaMax, AtmGammaMax, AtmPutCall50 };
-    DeltaVolQuote(Real delta,
-                  const Handle<Quote>& vol,
-                  Time maturity,
-                  DeltaVolQuote::DeltaType deltaType);
-    DeltaVolQuote(const Handle<Quote>& vol,
-                  DeltaVolQuote::DeltaType deltaType,
-                  Time maturity,
-                  DeltaVolQuote::AtmType atmType);
-
-    Real delta() const;
-    Time maturity() const;
-    AtmType atmType() const;
-    DeltaType deltaType() const;
-};
-
-#if defined(SWIGCSHARP)
-%typemap(cscode) std::optional<DeltaVolQuote::DeltaType> %{
-    public static implicit operator OptionalDeltaType(DeltaVolQuote.DeltaType deltaType) => new OptionalDeltaType(deltaType);
-%}
-%template(OptionalDeltaType) std::optional<DeltaVolQuote::DeltaType>;
-#endif
-
-%template(DeltaVolQuoteHandle) Handle<DeltaVolQuote>;
-%template(RelinkableDeltaVolQuoteHandle) RelinkableHandle<DeltaVolQuote>;
-
-
 // plain option and engines
 
 %{

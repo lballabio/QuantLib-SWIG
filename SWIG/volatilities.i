@@ -570,6 +570,32 @@ class PiecewiseBlackVarianceSurface : public BlackVolTermStructure {
 
 // vol surface based on a grid of quotes at fixed deltas
 
+%{
+using QuantLib::DeltaVolQuote;
+%}
+
+%shared_ptr(DeltaVolQuote)
+
+class DeltaVolQuote : public Quote {
+  public:
+    enum DeltaType { Spot, Fwd, PaSpot, PaFwd };
+    enum AtmType { AtmNull, AtmSpot, AtmFwd, AtmDeltaNeutral,
+                   AtmVegaMax, AtmGammaMax, AtmPutCall50 };
+    DeltaVolQuote(Real delta,
+                  const Handle<Quote>& vol,
+                  Time maturity,
+                  DeltaVolQuote::DeltaType deltaType);
+    DeltaVolQuote(const Handle<Quote>& vol,
+                  DeltaVolQuote::DeltaType deltaType,
+                  Time maturity,
+                  DeltaVolQuote::AtmType atmType);
+
+    Real delta() const;
+    Time maturity() const;
+    AtmType atmType() const;
+    DeltaType deltaType() const;
+};
+
 #if defined(SWIGPYTHON)
 %define QL_TYPECHECK_DELTATYPE       8220    %enddef
 %typemap(in) std::optional<DeltaVolQuote::DeltaType> %{
@@ -583,7 +609,15 @@ class PiecewiseBlackVarianceSurface : public BlackVolTermStructure {
 %typecheck (QL_TYPECHECK_DELTATYPE) std::optional<DeltaVolQuote::DeltaType> %{
     $1 = (PyLong_Check($input) || $input == Py_None) ? 1 : 0;
 %}
+#elif defined(SWIGCSHARP)
+%typemap(cscode) std::optional<DeltaVolQuote::DeltaType> %{
+    public static implicit operator OptionalDeltaType(DeltaVolQuote.DeltaType deltaType) => new OptionalDeltaType(deltaType);
+%}
+%template(OptionalDeltaType) std::optional<DeltaVolQuote::DeltaType>;
 #endif
+
+%template(DeltaVolQuoteHandle) Handle<DeltaVolQuote>;
+%template(RelinkableDeltaVolQuoteHandle) RelinkableHandle<DeltaVolQuote>;
 
 %{
 using QuantLib::BlackVolatilitySurfaceDelta;
