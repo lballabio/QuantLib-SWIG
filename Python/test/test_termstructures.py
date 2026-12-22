@@ -94,6 +94,28 @@ class TermStructureTest(unittest.TestCase):
     def tearDown(self):
         ql.Settings.instance().evaluationDate = ql.Date()
 
+    def testHandleEquality(self):
+        "Testing handle equality and hashing across relinking"
+        handle = ql.RelinkableYieldTermStructureHandle()
+        index = ql.Euribor6M(handle)
+        forwarding = index.forwardingTermStructure()
+        link_hash = hash(handle)
+
+        self.assertEqual(handle, forwarding)
+        self.assertEqual(forwarding, index.forwardingTermStructure())
+        self.assertNotEqual(handle, ql.YieldTermStructureHandle())
+        self.assertNotEqual(handle, ql.RelinkableYieldTermStructureHandle())
+
+        handle.linkTo(self.termStructure)
+        independent = ql.YieldTermStructureHandle(self.termStructure)
+        self.assertEqual(forwarding, handle)
+        self.assertEqual(hash(forwarding), link_hash)
+        self.assertNotEqual(forwarding, independent)
+
+        handle.reset()
+        self.assertEqual(handle, forwarding)
+        self.assertEqual(hash(handle), link_hash)
+
     def testImpliedObs(self):
         "Testing observability of implied term structure"
         global flag

@@ -122,6 +122,24 @@ namespace ext {
     }
 }
 
+#if defined(SWIGCSHARP)
+%typemap(csinterfaces) Handle "global::System.IDisposable, global::System.IEquatable<$csclassname>";
+%typemap(cscode) Handle %{
+  public override bool Equals(object obj) => obj is $csclassname other && this == other;
+  public bool Equals($csclassname other) => this == other;
+  public override int GetHashCode() => linkHashCode(this);
+
+  public static bool operator==($csclassname lhs, $csclassname rhs) {
+    if (object.ReferenceEquals(lhs, rhs))
+      return true;
+    if (lhs is null || rhs is null)
+      return false;
+    return linkEquals(lhs, rhs);
+  }
+
+  public static bool operator!=($csclassname lhs, $csclassname rhs) => !(lhs == rhs);
+%}
+#endif
 
 template <class T>
 class Handle {
@@ -130,6 +148,26 @@ class Handle {
     explicit Handle(const ext::shared_ptr<T>& p, bool registerAsObserver = true);
     ext::shared_ptr<T> operator->();
     ext::shared_ptr<T> currentLink();
+    #if defined(SWIGCSHARP)
+    %extend {
+        static bool linkEquals(const Handle<T>& lhs, const Handle<T>& rhs) {
+            return lhs == rhs;
+        }
+        static hash_t linkHashCode(const Handle<T>& handle) {
+            const ext::shared_ptr<QuantLib::Observable> link = handle;
+            return static_cast<hash_t>(std::hash<const void*>()(link.get()));
+        }
+    }
+    #elif defined(SWIGPYTHON) || defined(SWIGJAVA)
+    bool operator==(const Handle<T>& other) const;
+    bool operator!=(const Handle<T>& other) const;
+    %extend {
+        hash_t __hash__() const {
+            const ext::shared_ptr<QuantLib::Observable> link = *self;
+            return static_cast<hash_t>(std::hash<const void*>()(link.get()));
+        }
+    }
+    #endif
     #if defined(SWIGPYTHON)
     %extend {
         bool __bool__() {
