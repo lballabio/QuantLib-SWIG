@@ -69,6 +69,31 @@ class IborIndexTest(unittest.TestCase):
             self.assertTrue(expected == actual)
 
 
+class KrwCd91DTest(unittest.TestCase):
+    def setUp(self):
+        self.index = ql.KrwCd91D()
+
+    def testInspectors(self):
+        """Testing KRW CD 91-day index inspectors"""
+
+        self.assertEqual(self.index.familyName(), "KRW-CD")
+        self.assertEqual(self.index.tenor(), ql.Period(13, ql.Weeks))
+        self.assertEqual(self.index.fixingDays(), 1)
+        self.assertEqual(self.index.currency().code(), "KRW")
+        self.assertEqual(self.index.fixingCalendar().name(), "South-Korean settlement")
+        self.assertEqual(self.index.dayCounter().name(), "Actual/365 (Fixed)")
+
+    def testDates(self):
+        """Testing KRW CD 91-day index value and maturity dates"""
+
+        valueDate = self.index.valueDate(ql.Date(4, ql.January, 2027))
+        self.assertEqual(valueDate, ql.Date(5, ql.January, 2027))
+        self.assertEqual(self.index.maturityDate(valueDate), ql.Date(6, ql.April, 2027))
+
+        # May 5th and 6th, 2016 were holidays, followed by a weekend
+        self.assertEqual(self.index.valueDate(ql.Date(4, ql.May, 2016)), ql.Date(9, ql.May, 2016))
+
+
 class BMAIndexTest(unittest.TestCase):
     def setUp(self):
         self.index = ql.BMAIndex()

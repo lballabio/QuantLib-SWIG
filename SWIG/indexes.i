@@ -462,6 +462,7 @@ export_daily_libor_instance(GBPLiborON);
 
 export_xibor_instance(Jibar);
 export_xibor_instance(JPYLibor);
+export_quoted_xibor_instance(KrwCd91D,IborIndex);
 export_xibor_instance(Mosprime);
 export_xibor_instance(NZDLibor);
 export_xibor_instance(Pribor);
