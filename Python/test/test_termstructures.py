@@ -94,23 +94,27 @@ class TermStructureTest(unittest.TestCase):
     def tearDown(self):
         ql.Settings.instance().evaluationDate = ql.Date()
 
-    def testSharesLinkWith(self):
-        "Testing whether a forwarding handle shares a relinkable handle's link"
+    def testHandleEquality(self):
+        "Testing handle equality and hashing across relinking"
         handle = ql.RelinkableYieldTermStructureHandle()
         index = ql.Euribor6M(handle)
         forwarding = index.forwardingTermStructure()
+        link_hash = hash(handle)
 
-        self.assertTrue(handle.sharesLinkWith(forwarding))
-        self.assertFalse(handle.sharesLinkWith(ql.YieldTermStructureHandle()))
-        self.assertFalse(handle.sharesLinkWith(ql.RelinkableYieldTermStructureHandle()))
+        self.assertEqual(handle, forwarding)
+        self.assertEqual(forwarding, index.forwardingTermStructure())
+        self.assertNotEqual(handle, ql.YieldTermStructureHandle())
+        self.assertNotEqual(handle, ql.RelinkableYieldTermStructureHandle())
 
         handle.linkTo(self.termStructure)
         independent = ql.YieldTermStructureHandle(self.termStructure)
-        self.assertTrue(handle.sharesLinkWith(forwarding))
-        self.assertFalse(handle.sharesLinkWith(independent))
+        self.assertEqual(forwarding, handle)
+        self.assertEqual(hash(forwarding), link_hash)
+        self.assertNotEqual(forwarding, independent)
 
         handle.reset()
-        self.assertTrue(handle.sharesLinkWith(forwarding))
+        self.assertEqual(handle, forwarding)
+        self.assertEqual(hash(handle), link_hash)
 
     def testImpliedObs(self):
         "Testing observability of implied term structure"
