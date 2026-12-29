@@ -811,6 +811,9 @@ using QuantLib::ConstNotionalCrossCurrencyBasisSwap;
 using QuantLib::MtMCrossCurrencyBasisSwap;
 using QuantLib::DiscountingConstNotionalCrossCurrencySwapEngine;
 using QuantLib::DiscountingMtMCrossCurrencyBasisSwapEngine;
+using QuantLib::MakeConstNotionalCrossCurrencyFixedVsFloatingSwap;
+using QuantLib::MakeConstNotionalCrossCurrencyBasisSwap;
+using QuantLib::MakeMtMCrossCurrencyBasisSwap;
 %}
 
 %shared_ptr(ConstNotionalCrossCurrencySwap)
@@ -1031,5 +1034,370 @@ class DiscountingMtMCrossCurrencyBasisSwapEngine : public PricingEngine {
         const Date& settlementDate = Date(), const Date& npvDate = Date(),
         const Date& spotFXSettleDate = Date());
 };
+
+#if defined(SWIGPYTHON)
+%rename (_MakeConstNotionalCrossCurrencyFixedVsFloatingSwap) MakeConstNotionalCrossCurrencyFixedVsFloatingSwap;
+#endif
+class MakeConstNotionalCrossCurrencyFixedVsFloatingSwap {
+    #if !defined(SWIGJAVA) && !defined(SWIGCSHARP)
+    %feature("kwargs") MakeConstNotionalCrossCurrencyFixedVsFloatingSwap;
+    #endif
+  public:
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap(
+            const Period& swapTenor,
+            Currency fixedCurrency,
+            ext::shared_ptr<IborIndex> floatIndex);
+
+    %extend {
+        ext::shared_ptr<ConstNotionalCrossCurrencyFixedVsFloatingSwap> makeSwap() {
+            return (ext::shared_ptr<ConstNotionalCrossCurrencyFixedVsFloatingSwap>)(* $self);
+        }
+    }
+
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& payFixed(bool flag = true);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& receiveFixed(bool flag = true);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withType(Swap::Type type);
+
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFixedRate(Rate fixedRate);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFixedNominal(Real n);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatNominal(Real n);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFxSpot(const Handle<Quote>& spotFX);
+
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatCurrency(const Currency& ccy);
+
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withSettlementDays(Natural settlementDays);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withForwardStart(const Period& forwardStart);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withEffectiveDate(const Date& effectiveDate);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withTerminationDate(const Date& terminationDate);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withCalendar(const Calendar& cal);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withRule(DateGeneration::Rule r);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withEndOfMonth(bool flag = true);
+
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFixedFrequency(Frequency f);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFixedDayCount(const DayCounter& dc);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFixedPaymentConvention(BusinessDayConvention bdc);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFixedPaymentLag(Natural lag);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFixedPaymentCalendar(const Calendar& cal);
+
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatFrequency(Frequency f);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatSpread(Spread sp);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatPaymentConvention(BusinessDayConvention bdc);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatPaymentLag(Natural lag);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatPaymentCalendar(const Calendar& cal);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withIndexedCoupons(bool flag = true);
+
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatCompoundSpread(bool flag = true);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatLookbackDays(Natural lookbackDays);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatLockoutDays(Natural lockoutDays);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatObservationShift(bool flag = true);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatAveragingMethod(RateAveraging::Type averagingMethod);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withTelescopicValueDates(bool flag = true);
+
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFixedDiscountCurve(const Handle<YieldTermStructure>& fixedDiscountCurve);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withFloatDiscountCurve(const Handle<YieldTermStructure>& floatDiscountCurve);
+    MakeConstNotionalCrossCurrencyFixedVsFloatingSwap& withPricingEngine(const ext::shared_ptr<PricingEngine>& engine);
+};
+
+#if defined(SWIGPYTHON)
+%pythoncode {
+_MAKE_CNXCCYFF_METHODS = {
+    "payFixed": "payFixed",
+    "receiveFixed": "receiveFixed",
+    "swapType": "withType",
+    "fixedRate": "withFixedRate",
+    "fixedNominal": "withFixedNominal",
+    "floatNominal": "withFloatNominal",
+    "fxSpot": "withFxSpot",
+    "floatCurrency": "withFloatCurrency",
+    "settlementDays": "withSettlementDays",
+    "forwardStart": "withForwardStart",
+    "effectiveDate": "withEffectiveDate",
+    "terminationDate": "withTerminationDate",
+    "calendar": "withCalendar",
+    "rule": "withRule",
+    "endOfMonth": "withEndOfMonth",
+    "fixedFrequency": "withFixedFrequency",
+    "fixedDayCount": "withFixedDayCount",
+    "fixedPaymentConvention": "withFixedPaymentConvention",
+    "fixedPaymentLag": "withFixedPaymentLag",
+    "fixedPaymentCalendar": "withFixedPaymentCalendar",
+    "floatFrequency": "withFloatFrequency",
+    "floatSpread": "withFloatSpread",
+    "floatPaymentConvention": "withFloatPaymentConvention",
+    "floatPaymentLag": "withFloatPaymentLag",
+    "floatPaymentCalendar": "withFloatPaymentCalendar",
+    "indexedCoupons": "withIndexedCoupons",
+    "floatCompoundSpread": "withFloatCompoundSpread",
+    "floatLookbackDays": "withFloatLookbackDays",
+    "floatLockoutDays": "withFloatLockoutDays",
+    "floatObservationShift": "withFloatObservationShift",
+    "floatAveragingMethod": "withFloatAveragingMethod",
+    "telescopicValueDates": "withTelescopicValueDates",
+    "fixedDiscountCurve": "withFixedDiscountCurve",
+    "floatDiscountCurve": "withFloatDiscountCurve",
+    "pricingEngine": "withPricingEngine",
+}
+
+def MakeConstNotionalCrossCurrencyFixedVsFloatingSwap(swapTenor, fixedCurrency, floatIndex, **kwargs):
+    mk = _MakeConstNotionalCrossCurrencyFixedVsFloatingSwap(swapTenor, fixedCurrency, floatIndex)
+    _apply_kwargs("MakeConstNotionalCrossCurrencyFixedVsFloatingSwap", _MAKE_CNXCCYFF_METHODS, mk, kwargs)
+    return mk.makeSwap()
+
+}
+#endif
+
+
+#if defined(SWIGPYTHON)
+%rename (_MakeConstNotionalCrossCurrencyBasisSwap) MakeConstNotionalCrossCurrencyBasisSwap;
+#endif
+class MakeConstNotionalCrossCurrencyBasisSwap {
+    #if !defined(SWIGJAVA) && !defined(SWIGCSHARP)
+    %feature("kwargs") MakeConstNotionalCrossCurrencyBasisSwap;
+    #endif
+  public:
+    MakeConstNotionalCrossCurrencyBasisSwap(const Period& swapTenor,
+                                            ext::shared_ptr<IborIndex> payIndex,
+                                            ext::shared_ptr<IborIndex> recIndex);
+
+    %extend {
+        ext::shared_ptr<ConstNotionalCrossCurrencyBasisSwap> makeSwap() {
+            return (ext::shared_ptr<ConstNotionalCrossCurrencyBasisSwap>)(* $self);
+        }
+    }
+
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayNominal(Real n);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecNominal(Real n);
+    MakeConstNotionalCrossCurrencyBasisSwap& withFxSpot(const Handle<Quote>& spotFX);
+
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayCurrency(const Currency& ccy);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecCurrency(const Currency& ccy);
+
+    MakeConstNotionalCrossCurrencyBasisSwap& withSettlementDays(Natural settlementDays);
+    MakeConstNotionalCrossCurrencyBasisSwap& withEffectiveDate(const Date& effectiveDate);
+    MakeConstNotionalCrossCurrencyBasisSwap& withForwardStart(const Period& forwardStart);
+    MakeConstNotionalCrossCurrencyBasisSwap& withTerminationDate(const Date& terminationDate);
+    MakeConstNotionalCrossCurrencyBasisSwap& withCalendar(const Calendar& cal);
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayCalendar(const Calendar& cal);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecCalendar(const Calendar& cal);
+    MakeConstNotionalCrossCurrencyBasisSwap& withPaymentConvention(BusinessDayConvention bdc);
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayPaymentConvention(BusinessDayConvention bdc);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecPaymentConvention(BusinessDayConvention bdc);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRule(DateGeneration::Rule r);
+    MakeConstNotionalCrossCurrencyBasisSwap& withEndOfMonth(bool flag = true);
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayFrequency(Frequency f);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecFrequency(Frequency f);
+
+    MakeConstNotionalCrossCurrencyBasisSwap& withPaySpread(Spread sp);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecSpread(Spread sp);
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayGearing(Real g);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecGearing(Real g);
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayPaymentLag(Integer lag);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecPaymentLag(Integer lag);
+    MakeConstNotionalCrossCurrencyBasisSwap& withIndexedCoupons(bool flag = true);
+
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayCompoundSpread(bool flag = true);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecCompoundSpread(bool flag = true);
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayLookbackDays(Natural lookbackDays);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecLookbackDays(Natural lookbackDays);
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayLockoutDays(Natural lockoutDays);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecLockoutDays(Natural lockoutDays);
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayObservationShift(bool flag = true);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecObservationShift(bool flag = true);
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayAveragingMethod(RateAveraging::Type averagingMethod);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecAveragingMethod(RateAveraging::Type averagingMethod);
+    MakeConstNotionalCrossCurrencyBasisSwap& withTelescopicValueDates(bool flag = true);
+
+    MakeConstNotionalCrossCurrencyBasisSwap& withPayDiscountCurve(const Handle<YieldTermStructure>& payDiscountCurve);
+    MakeConstNotionalCrossCurrencyBasisSwap& withRecDiscountCurve(const Handle<YieldTermStructure>& recDiscountCurve);
+    MakeConstNotionalCrossCurrencyBasisSwap& withPricingEngine(const ext::shared_ptr<PricingEngine>& engine);
+};
+
+#if defined(SWIGPYTHON)
+%pythoncode {
+_MAKE_CNXCCYBS_METHODS = {
+    "payNominal": "withPayNominal",
+    "recNominal": "withRecNominal",
+    "fxSpot": "withFxSpot",
+    "payCurrency": "withPayCurrency",
+    "recCurrency": "withRecCurrency",
+    "settlementDays": "withSettlementDays",
+    "effectiveDate": "withEffectiveDate",
+    "forwardStart": "withForwardStart",
+    "terminationDate": "withTerminationDate",
+    "calendar": "withCalendar",
+    "payCalendar": "withPayCalendar",
+    "recCalendar": "withRecCalendar",
+    "paymentConvention": "withPaymentConvention",
+    "payPaymentConvention": "withPayPaymentConvention",
+    "recPaymentConvention": "withRecPaymentConvention",
+    "rule": "withRule",
+    "endOfMonth": "withEndOfMonth",
+    "payFrequency": "withPayFrequency",
+    "recFrequency": "withRecFrequency",
+    "paySpread": "withPaySpread",
+    "recSpread": "withRecSpread",
+    "payGearing": "withPayGearing",
+    "recGearing": "withRecGearing",
+    "payPaymentLag": "withPayPaymentLag",
+    "recPaymentLag": "withRecPaymentLag",
+    "indexedCoupons": "withIndexedCoupons",
+    "payCompoundSpread": "withPayCompoundSpread",
+    "recCompoundSpread": "withRecCompoundSpread",
+    "payLookbackDays": "withPayLookbackDays",
+    "recLookbackDays": "withRecLookbackDays",
+    "payLockoutDays": "withPayLockoutDays",
+    "recLockoutDays": "withRecLockoutDays",
+    "payObservationShift": "withPayObservationShift",
+    "recObservationShift": "withRecObservationShift",
+    "payAveragingMethod": "withPayAveragingMethod",
+    "recAveragingMethod": "withRecAveragingMethod",
+    "telescopicValueDates": "withTelescopicValueDates",
+    "payDiscountCurve": "withPayDiscountCurve",
+    "recDiscountCurve": "withRecDiscountCurve",
+    "pricingEngine": "withPricingEngine",
+}
+
+def MakeConstNotionalCrossCurrencyBasisSwap(swapTenor, payIndex, recIndex, **kwargs):
+    mk = _MakeConstNotionalCrossCurrencyBasisSwap(swapTenor, payIndex, recIndex)
+    _apply_kwargs("MakeConstNotionalCrossCurrencyBasisSwap", _MAKE_CNXCCYBS_METHODS, mk, kwargs)
+    return mk.makeSwap()
+
+}
+#endif
+
+
+#if defined(SWIGPYTHON)
+%rename (_MakeMtMCrossCurrencyBasisSwap) MakeMtMCrossCurrencyBasisSwap;
+#endif
+class MakeMtMCrossCurrencyBasisSwap {
+    #if !defined(SWIGJAVA) && !defined(SWIGCSHARP)
+    %feature("kwargs") MakeMtMCrossCurrencyBasisSwap;
+    #endif
+  public:
+    MakeMtMCrossCurrencyBasisSwap(const Period& swapTenor,
+                                  ext::shared_ptr<IborIndex> fxBaseIndex,
+                                  ext::shared_ptr<IborIndex> fxQuoteIndex);
+
+    %extend {
+        ext::shared_ptr<MtMCrossCurrencyBasisSwap> makeSwap() {
+            return (ext::shared_ptr<MtMCrossCurrencyBasisSwap>)(* $self);
+        }
+    }
+
+    MakeMtMCrossCurrencyBasisSwap& payFxBaseCurrency(bool flag = true);
+    MakeMtMCrossCurrencyBasisSwap& receiveFxBaseCurrency(bool flag = true);
+    MakeMtMCrossCurrencyBasisSwap& withType(MtMCrossCurrencyBasisSwap::Type type);
+
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseCurrencyLegResettable(bool flag = true);
+
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseNominal(Real n);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteNominal(Real n);
+    MakeMtMCrossCurrencyBasisSwap& withFxSpot(const Handle<Quote>& spotFX);
+
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseCurrency(const Currency& ccy);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteCurrency(const Currency& ccy);
+
+    MakeMtMCrossCurrencyBasisSwap& withSettlementDays(Natural settlementDays);
+    MakeMtMCrossCurrencyBasisSwap& withEffectiveDate(const Date& effectiveDate);
+    MakeMtMCrossCurrencyBasisSwap& withForwardStart(const Period& forwardStart);
+    MakeMtMCrossCurrencyBasisSwap& withTerminationDate(const Date& terminationDate);
+    MakeMtMCrossCurrencyBasisSwap& withCalendar(const Calendar& cal);
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseCalendar(const Calendar& cal);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteCalendar(const Calendar& cal);
+    MakeMtMCrossCurrencyBasisSwap& withPaymentConvention(BusinessDayConvention bdc);
+    MakeMtMCrossCurrencyBasisSwap& withFxBasePaymentConvention(BusinessDayConvention bdc);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuotePaymentConvention(BusinessDayConvention bdc);
+    MakeMtMCrossCurrencyBasisSwap& withRule(DateGeneration::Rule r);
+    MakeMtMCrossCurrencyBasisSwap& withEndOfMonth(bool flag = true);
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseFrequency(Frequency f);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteFrequency(Frequency f);
+
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseSpread(Spread sp);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteSpread(Spread sp);
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseGearing(Real g);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteGearing(Real g);
+    MakeMtMCrossCurrencyBasisSwap& withFxBasePaymentLag(Integer lag);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuotePaymentLag(Integer lag);
+    MakeMtMCrossCurrencyBasisSwap& withIndexedCoupons(bool flag = true);
+
+    MakeMtMCrossCurrencyBasisSwap& withFxResetFixingDays(Natural fixingDays);
+    MakeMtMCrossCurrencyBasisSwap& withFxResetFixingCalendar(const Calendar& cal);
+
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseCompoundSpread(bool flag = true);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteCompoundSpread(bool flag = true);
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseLookbackDays(Natural lookbackDays);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteLookbackDays(Natural lookbackDays);
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseLockoutDays(Natural lockoutDays);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteLockoutDays(Natural lockoutDays);
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseObservationShift(bool flag = true);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteObservationShift(bool flag = true);
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseAveragingMethod(RateAveraging::Type averagingMethod);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteAveragingMethod(RateAveraging::Type averagingMethod);
+    MakeMtMCrossCurrencyBasisSwap& withTelescopicValueDates(bool flag = true);
+
+    MakeMtMCrossCurrencyBasisSwap& withFxBaseDiscountCurve(const Handle<YieldTermStructure>& fxBaseDiscountCurve);
+    MakeMtMCrossCurrencyBasisSwap& withFxQuoteDiscountCurve(const Handle<YieldTermStructure>& fxQuoteDiscountCurve);
+    MakeMtMCrossCurrencyBasisSwap& withPricingEngine(const ext::shared_ptr<PricingEngine>& engine);
+};
+
+#if defined(SWIGPYTHON)
+%pythoncode {
+_MAKE_MTMXCCYBS_METHODS = {
+    "payFxBaseCurrency": "payFxBaseCurrency",
+    "receiveFxBaseCurrency": "receiveFxBaseCurrency",
+    "swapType": "withType",
+    "fxBaseCurrencyLegResettable": "withFxBaseCurrencyLegResettable",
+    "fxBaseNominal": "withFxBaseNominal",
+    "fxQuoteNominal": "withFxQuoteNominal",
+    "fxSpot": "withFxSpot",
+    "fxBaseCurrency": "withFxBaseCurrency",
+    "fxQuoteCurrency": "withFxQuoteCurrency",
+    "settlementDays": "withSettlementDays",
+    "effectiveDate": "withEffectiveDate",
+    "forwardStart": "withForwardStart",
+    "terminationDate": "withTerminationDate",
+    "calendar": "withCalendar",
+    "fxBaseCalendar": "withFxBaseCalendar",
+    "fxQuoteCalendar": "withFxQuoteCalendar",
+    "paymentConvention": "withPaymentConvention",
+    "fxBasePaymentConvention": "withFxBasePaymentConvention",
+    "fxQuotePaymentConvention": "withFxQuotePaymentConvention",
+    "rule": "withRule",
+    "endOfMonth": "withEndOfMonth",
+    "fxBaseFrequency": "withFxBaseFrequency",
+    "fxQuoteFrequency": "withFxQuoteFrequency",
+    "fxBaseSpread": "withFxBaseSpread",
+    "fxQuoteSpread": "withFxQuoteSpread",
+    "fxBaseGearing": "withFxBaseGearing",
+    "fxQuoteGearing": "withFxQuoteGearing",
+    "fxBasePaymentLag": "withFxBasePaymentLag",
+    "fxQuotePaymentLag": "withFxQuotePaymentLag",
+    "indexedCoupons": "withIndexedCoupons",
+    "fxResetFixingDays": "withFxResetFixingDays",
+    "fxResetFixingCalendar": "withFxResetFixingCalendar",
+    "fxBaseCompoundSpread": "withFxBaseCompoundSpread",
+    "fxQuoteCompoundSpread": "withFxQuoteCompoundSpread",
+    "fxBaseLookbackDays": "withFxBaseLookbackDays",
+    "fxQuoteLookbackDays": "withFxQuoteLookbackDays",
+    "fxBaseLockoutDays": "withFxBaseLockoutDays",
+    "fxQuoteLockoutDays": "withFxQuoteLockoutDays",
+    "fxBaseObservationShift": "withFxBaseObservationShift",
+    "fxQuoteObservationShift": "withFxQuoteObservationShift",
+    "fxBaseAveragingMethod": "withFxBaseAveragingMethod",
+    "fxQuoteAveragingMethod": "withFxQuoteAveragingMethod",
+    "telescopicValueDates": "withTelescopicValueDates",
+    "fxBaseDiscountCurve": "withFxBaseDiscountCurve",
+    "fxQuoteDiscountCurve": "withFxQuoteDiscountCurve",
+    "pricingEngine": "withPricingEngine",
+}
+
+def MakeMtMCrossCurrencyBasisSwap(swapTenor, fxBaseIndex, fxQuoteIndex, **kwargs):
+    mk = _MakeMtMCrossCurrencyBasisSwap(swapTenor, fxBaseIndex, fxQuoteIndex)
+    _apply_kwargs("MakeMtMCrossCurrencyBasisSwap", _MAKE_MTMXCCYBS_METHODS, mk, kwargs)
+    return mk.makeSwap()
+
+}
+#endif
+
 
 #endif
