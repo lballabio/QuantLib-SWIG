@@ -252,6 +252,145 @@ class EquityTotalReturnSwapTest(unittest.TestCase):
         self.assertAlmostEqual(par_trs_vs_sofr.NPV(), 0.0, delta=EPSILON, msg=fail_msg)
 
 
+class CounterpartyAdjSwapEngineTest(unittest.TestCase):
+    """Market data and expected results are those of the CVAIRS C++ example"""
+
+    TENORS = [5, 10, 15, 20, 25, 30]
+    SWAP_RATES = [0.03249, 0.04074, 0.04463, 0.04675, 0.04775, 0.04811]
+    BLACK_VOL = 0.15
+
+    DEFAULT_TENORS = [0, 12, 36, 60, 84, 120, 180, 240, 300, 360]
+    # hazard rates, recovery rate, corrections to the fair rates in bps
+    RISK_LEVELS = [
+        ([0.0036, 0.0036, 0.0065, 0.0099, 0.0111] + [0.0177] * 5, 0.40,
+         [-0.24, -2.15, -4.60, -6.94, -8.79, -10.16]),
+        ([0.0202, 0.0202, 0.0231, 0.0266, 0.0278] + [0.0349] * 5, 0.35,
+         [-0.87, -5.62, -10.41, -14.57, -17.63, -19.73]),
+        ([0.0534, 0.0534, 0.0564, 0.06, 0.0614] + [0.0696] * 5, 0.30,
+         [-2.10, -11.65, -19.60, -25.67, -29.62, -32.00]),
+    ]
+
+    def setUp(self):
+        self.today = ql.Date(10, ql.March, 2004)
+        ql.Settings.instance().evaluationDate = self.today
+        self.day_counter = ql.ActualActual(ql.ActualActual.ISDA)
+
+        helpers = [
+            ql.SwapRateHelper(
+                ql.makeQuoteHandle(rate), ql.Period(tenor, ql.Years), CAL,
+                ql.Quarterly, ql.ModifiedFollowing, self.day_counter,
+                ql.Euribor3M())
+            for tenor, rate in zip(self.TENORS, self.SWAP_RATES)]
+        curve = ql.PiecewiseLogLinearDiscount(2, CAL, helpers, self.day_counter)
+        curve.enableExtrapolation()
+        self.discount_curve = ql.YieldTermStructureHandle(curve)
+        self.index = ql.Euribor3M(self.discount_curve)
+
+    def tearDown(self):
+        ql.Settings.instance().evaluationDate = ql.Date()
+
+    def make_default_curve(self, hazard_rates):
+        dates = [CAL.advance(self.today, ql.Period(n, ql.Months))
+                 for n in self.DEFAULT_TENORS]
+        curve = ql.HazardRateCurve(dates, hazard_rates, ql.Actual360(), CAL)
+        curve.enableExtrapolation()
+        return ql.DefaultProbabilityTermStructureHandle(curve)
+
+    def make_swap(self, swap_type, tenor, rate):
+        return ql.MakeVanillaSwap(
+            ql.Period(tenor, ql.Years), self.index, rate,
+            swapType=swap_type,
+            settlementDays=2,
+            nominal=100.0,
+            fixedLegTenor=ql.Period(3, ql.Months),
+            fixedLegDayCount=self.day_counter,
+            fixedLegConvention=ql.ModifiedFollowing,
+            fixedLegTerminationDateConvention=ql.ModifiedFollowing,
+            fixedLegCalendar=CAL,
+            floatingLegCalendar=CAL)
+
+    def test_fair_rate_corrections(self):
+        """Testing fair rates of swaps with counterparty risk"""
+
+        for hazard_rates, recovery_rate, corrections in self.RISK_LEVELS:
+            engine = ql.CounterpartyAdjSwapEngine(
+                self.discount_curve, self.BLACK_VOL,
+                self.make_default_curve(hazard_rates), recovery_rate)
+            for tenor, rate, expected in zip(
+                    self.TENORS, self.SWAP_RATES, corrections):
+                swap = self.make_swap(ql.Swap.Payer, tenor, rate)
+                swap.setPricingEngine(engine)
+                self.assertAlmostEqual(
+                    (swap.fairRate() - rate) * 1.0e4, expected, delta=0.0051)
+
+    def test_replication_with_swaptions(self):
+        """Testing bilateral adjustment against explicit swaption prices"""
+
+        ctpty_curve = self.make_default_curve(self.RISK_LEVELS[1][0])
+        invst_curve = self.make_default_curve(self.RISK_LEVELS[0][0])
+        ctpty_recovery, invst_recovery = 0.35, 0.40
+        swaption_engine = ql.BlackSwaptionEngine(
+            self.discount_curve, ql.makeQuoteHandle(self.BLACK_VOL))
+
+        for swap_type, opposite_type in ((ql.Swap.Payer, ql.Swap.Receiver),
+                                         (ql.Swap.Receiver, ql.Swap.Payer)):
+            swap = self.make_swap(swap_type, 5, 0.03)
+            swap.setPricingEngine(ql.DiscountingSwapEngine(self.discount_curve))
+            risk_free_npv = swap.NPV()
+            fair_rate = swap.fairRate()
+
+            def option_value(option_type, start, end):
+                underlying = ql.MakeVanillaSwap(
+                    ql.Period(end - start, ql.Days), self.index, fair_rate,
+                    swapType=option_type, nominal=100.0,
+                    effectiveDate=start, terminationDate=end)
+                option = ql.Swaption(underlying, ql.EuropeanExercise(start))
+                option.setPricingEngine(swaption_engine)
+                return option.NPV()
+
+            dates = [self.today] + [c.date() for c in swap.fixedLeg()]
+            cva = dva = 0.0
+            for start, end in zip(dates[:-1], dates[1:]):
+                cva += (option_value(swap_type, start, dates[-1])
+                        * ctpty_curve.defaultProbability(start, end))
+                dva += (option_value(opposite_type, start, dates[-1])
+                        * invst_curve.defaultProbability(start, end))
+            cva *= 1.0 - ctpty_recovery
+            dva *= 1.0 - invst_recovery
+            self.assertGreater(cva, dva)
+            self.assertGreater(dva, 0.0)
+
+            swap.setPricingEngine(ql.CounterpartyAdjSwapEngine(
+                self.discount_curve, swaption_engine, ctpty_curve,
+                ctpty_recovery, invst_curve, invst_recovery))
+            self.assertAlmostEqual(
+                swap.NPV(), risk_free_npv - cva + dva, delta=EPSILON)
+
+    def test_constructors(self):
+        """Testing consistency of counterparty-risk engine constructors"""
+
+        default_curve = self.make_default_curve(self.RISK_LEVELS[0][0])
+        quote = ql.SimpleQuote(self.BLACK_VOL)
+        vols = [
+            self.BLACK_VOL,
+            ql.QuoteHandle(quote),
+            ql.BlackSwaptionEngine(self.discount_curve, ql.QuoteHandle(quote)),
+        ]
+        swaps = [self.make_swap(ql.Swap.Payer, 10, 0.04) for _ in vols]
+        for swap, vol in zip(swaps, vols):
+            swap.setPricingEngine(ql.CounterpartyAdjSwapEngine(
+                self.discount_curve, vol, default_curve, 0.4))
+        npv = swaps[0].NPV()
+        self.assertAlmostEqual(swaps[1].NPV(), npv, delta=EPSILON)
+        self.assertAlmostEqual(swaps[2].NPV(), npv, delta=EPSILON)
+
+        # higher volatility, higher exposure
+        quote.setValue(0.25)
+        self.assertEqual(swaps[0].NPV(), npv)
+        self.assertLess(swaps[1].NPV(), npv)
+        self.assertAlmostEqual(swaps[2].NPV(), swaps[1].NPV(), delta=EPSILON)
+
+
 if __name__ == "__main__":
     print("testing QuantLib", ql.__version__)
     unittest.main(verbosity=2)

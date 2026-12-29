@@ -419,4 +419,38 @@ class RiskyBondEngine : public PricingEngine {
 };
 
 
+%{
+using QuantLib::CounterpartyAdjSwapEngine;
+%}
+
+%shared_ptr(CounterpartyAdjSwapEngine)
+class CounterpartyAdjSwapEngine : public PricingEngine {
+  public:
+    %extend {
+        CounterpartyAdjSwapEngine(const Handle<YieldTermStructure>& discountCurve,
+                                  const ext::shared_ptr<PricingEngine>& swaptionEngine,
+                                  const Handle<DefaultProbabilityTermStructure>& ctptyDTS,
+                                  Real ctptyRecoveryRate,
+                                  const Handle<DefaultProbabilityTermStructure>& invstDTS = {},
+                                  Real invstRecoveryRate = 0.999) {
+            return new CounterpartyAdjSwapEngine(discountCurve,
+                                                 Handle<PricingEngine>(swaptionEngine),
+                                                 ctptyDTS, ctptyRecoveryRate,
+                                                 invstDTS, invstRecoveryRate);
+        }
+    }
+    CounterpartyAdjSwapEngine(const Handle<YieldTermStructure>& discountCurve,
+                              Volatility blackVol,
+                              const Handle<DefaultProbabilityTermStructure>& ctptyDTS,
+                              Real ctptyRecoveryRate,
+                              const Handle<DefaultProbabilityTermStructure>& invstDTS = {},
+                              Real invstRecoveryRate = 0.999);
+    CounterpartyAdjSwapEngine(const Handle<YieldTermStructure>& discountCurve,
+                              const Handle<Quote>& blackVol,
+                              const Handle<DefaultProbabilityTermStructure>& ctptyDTS,
+                              Real ctptyRecoveryRate,
+                              const Handle<DefaultProbabilityTermStructure>& invstDTS = {},
+                              Real invstRecoveryRate = 0.999);
+};
+
 #endif
