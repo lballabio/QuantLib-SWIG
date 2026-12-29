@@ -330,6 +330,218 @@ class YYAUCPITest(unittest.TestCase):
         self.assertFalse(index.ratio())
 
 
+class CPICapFloorTest(unittest.TestCase):
+    """Market data are the same used in the C++ test suite"""
+
+    CAP_STRIKES = [0.03, 0.04, 0.05, 0.06]
+    FLOOR_STRIKES = [-0.01, 0.0, 0.01, 0.02]
+    MATURITIES = [ql.Period(n, ql.Years) for n in (3, 5, 7, 10, 15, 20, 30)]
+
+    # premiums in basis points; one row per strike, one column per maturity
+    CAP_PRICES = [[227.6, 345.32, 477.95, 757.81, 1140.73, 1537.6, 2211.67],
+                  [100.27, 127.9, 170.19, 303.95, 481.89, 607.72, 839.24],
+                  [38.8, 40.59, 50.62, 107.62, 168.4, 172.27, 184.75],
+                  [14.94, 14.11, 16.88, 43.61, 63.65, 54.87, 45.03]]
+    FLOOR_PRICES = [[15.62, 21.45, 24.45, 39.25, 36.82, 39.7, 41.48],
+                    [28.38, 36.73, 42.08, 63.52, 63.62, 67.47, 73.9],
+                    [53.61, 66.66, 77.04, 109.2, 116.97, 121.79, 139.75],
+                    [104.6, 129.6, 152.24, 203.44, 232.73, 238.56, 286.75]]
+
+    ZERO_RATES = [(ql.Date(1, 6, 2010), 0.499997),
+                  (ql.Date(1, 6, 2012), 1.504426),
+                  (ql.Date(3, 6, 2013), 1.92064),
+                  (ql.Date(1, 6, 2015), 2.614394),
+                  (ql.Date(1, 6, 2017), 3.122128),
+                  (ql.Date(1, 6, 2020), 3.616896),
+                  (ql.Date(2, 6, 2025), 4.0341),
+                  (ql.Date(3, 6, 2030), 4.070854),
+                  (ql.Date(1, 6, 2040), 3.954748),
+                  (ql.Date(1, 6, 2050), 3.870953)]
+
+    SWAP_RATES = [(2011, 3.087), (2012, 3.12), (2013, 3.059), (2014, 3.11),
+                  (2015, 3.15), (2016, 3.207), (2017, 3.253), (2018, 3.288),
+                  (2019, 3.314), (2020, 3.401), (2022, 3.458), (2025, 3.52),
+                  (2030, 3.655), (2035, 3.668), (2040, 3.695), (2050, 3.634)]
+
+    RPI_FIXINGS = [(ql.Date(1, 2, 2010), 219.2),
+                   (ql.Date(1, 3, 2010), 220.7),
+                   (ql.Date(1, 4, 2010), 222.8)]
+
+    def setUp(self):
+        self.today = ql.Date(1, ql.June, 2010)
+        ql.Settings.instance().evaluationDate = self.today
+        self.calendar = ql.UnitedKingdom()
+        self.lag = ql.Period(2, ql.Months)
+
+        dates, rates = zip(*self.ZERO_RATES)
+        self.nominal_curve = ql.YieldTermStructureHandle(
+            ql.ZeroCurve(dates, [r / 100 for r in rates], DAY_COUNTER))
+
+        self.inflation_handle = ql.RelinkableZeroInflationTermStructureHandle()
+        self.index = ql.UKRPI(self.inflation_handle)
+        for date, fixing in self.RPI_FIXINGS:
+            self.index.addFixing(date, fixing, True)
+
+        helpers = [
+            ql.ZeroCouponInflationSwapHelper(
+                ql.makeQuoteHandle(rate / 100), self.lag,
+                ql.Date(1, ql.June, year), self.calendar, BDC, DAY_COUNTER,
+                self.index, ql.CPI.Flat)
+            for year, rate in self.SWAP_RATES]
+        self.inflation_curve = ql.PiecewiseZeroInflation(
+            self.today, self.index.lastFixingDate(), self.index.frequency(),
+            DAY_COUNTER, helpers)
+        self.inflation_handle.linkTo(self.inflation_curve)
+
+    def tearDown(self):
+        ql.IndexManager.instance().clearHistories()
+        ql.Settings.instance().evaluationDate = ql.Date()
+
+    def make_surface(self, surface_class):
+        return surface_class(
+            nominal=1.0,
+            startRate=self.SWAP_RATES[0][1] / 100,
+            observationLag=self.lag,
+            cal=self.calendar,
+            bdc=BDC,
+            dc=DAY_COUNTER,
+            zii=self.index,
+            interpolationType=ql.CPI.Flat,
+            yts=self.nominal_curve,
+            cStrikes=self.CAP_STRIKES,
+            fStrikes=self.FLOOR_STRIKES,
+            cfMaturities=self.MATURITIES,
+            cPrice=ql.Matrix([[p / 10000 for p in r] for r in self.CAP_PRICES]),
+            fPrice=ql.Matrix([[p / 10000 for p in r] for r in self.FLOOR_PRICES]))
+
+    def make_option(self, option_type, maturity, strike):
+        base_cpi = ql.CPI.laggedFixing(
+            self.index, self.today, self.lag, ql.CPI.Flat)
+        return ql.CPICapFloor(
+            type=option_type,
+            nominal=1.0,
+            startDate=self.today,
+            baseCPI=base_cpi,
+            maturity=self.today + maturity,
+            fixCalendar=self.calendar,
+            fixConvention=ql.Unadjusted,
+            payCalendar=self.calendar,
+            payConvention=BDC,
+            strike=strike,
+            inflationIndex=self.index,
+            observationLag=self.lag,
+            observationInterpolation=ql.CPI.Flat)
+
+    def test_surface_inspectors(self):
+        """Testing inspectors of CPI cap/floor price surface"""
+
+        surface = self.make_surface(ql.BilinearCPICapFloorTermPriceSurface)
+
+        self.assertEqual(surface.nominal(), 1.0)
+        self.assertEqual(surface.baseRate(), 0.03087)
+        self.assertEqual(surface.observationLag(), self.lag)
+        self.assertEqual(surface.frequency(), ql.Monthly)
+        self.assertEqual(surface.businessDayConvention(), BDC)
+        self.assertEqual(surface.baseDate(), ql.Date(1, ql.April, 2010))
+        self.assertEqual(surface.zeroInflationIndex().name(), self.index.name())
+        self.assertEqual(list(surface.capStrikes()), self.CAP_STRIKES)
+        self.assertEqual(list(surface.floorStrikes()), self.FLOOR_STRIKES)
+        self.assertEqual(
+            list(surface.strikes()), self.FLOOR_STRIKES + self.CAP_STRIKES)
+        self.assertEqual(surface.minStrike(), -0.01)
+        self.assertEqual(surface.maxStrike(), 0.06)
+        self.assertEqual(list(surface.maturities()), self.MATURITIES)
+        self.assertEqual(surface.capPrices().rows(), 4)
+        self.assertEqual(surface.capPrices().columns(), 7)
+        self.assertAlmostEqual(surface.floorPrices()[2][0], 0.005361, delta=1e-14)
+        # June 1st, 2013 is a Saturday
+        self.assertEqual(
+            surface.cpiOptionDateFromTenor(ql.Period(3, ql.Years)),
+            ql.Date(3, ql.June, 2013))
+
+    def test_surface_reproduces_quotes(self):
+        """Testing that CPI cap/floor price surfaces reproduce their quotes"""
+
+        for surface_class in (ql.BilinearCPICapFloorTermPriceSurface,
+                              ql.BicubicCPICapFloorTermPriceSurface):
+            surface = self.make_surface(surface_class)
+            for j, maturity in enumerate(self.MATURITIES):
+                date = surface.cpiOptionDateFromTenor(maturity)
+                for i, strike in enumerate(self.CAP_STRIKES):
+                    expected = self.CAP_PRICES[i][j] / 10000
+                    self.assertAlmostEqual(
+                        surface.capPrice(maturity, strike), expected, delta=1e-10)
+                    self.assertAlmostEqual(
+                        surface.capPrice(date, strike), expected, delta=1e-10)
+                for i, strike in enumerate(self.FLOOR_STRIKES):
+                    expected = self.FLOOR_PRICES[i][j] / 10000
+                    self.assertAlmostEqual(
+                        surface.floorPrice(maturity, strike), expected, delta=1e-10)
+                    self.assertAlmostEqual(
+                        surface.floorPrice(date, strike), expected, delta=1e-10)
+
+            # out-of-the-money options: floor below the ATM rate, cap above
+            maturity = self.MATURITIES[0]
+            self.assertAlmostEqual(
+                surface.price(maturity, 0.01), 0.005361, delta=1e-10)
+            self.assertAlmostEqual(
+                surface.price(maturity, 0.05), 0.00388, delta=1e-10)
+
+    def test_put_call_parity(self):
+        """Testing put-call parity in CPI cap/floor price surface"""
+
+        surface = self.make_surface(ql.BilinearCPICapFloorTermPriceSurface)
+        base_fixing = ql.CPI.laggedFixing(
+            self.index, self.today, self.lag, ql.CPI.Flat)
+
+        for years, maturity in zip((3, 5, 7, 10, 15, 20, 30), self.MATURITIES):
+            date = surface.cpiOptionDateFromTenor(maturity)
+            discount = self.nominal_curve.discount(date)
+            growth = ql.CPI.laggedFixing(
+                self.index, date, self.lag, ql.CPI.Flat) / base_fixing
+            for strike in surface.strikes():
+                # the surface annualizes growth over a day-count fraction
+                # which is not always a whole number of years
+                self.assertAlmostEqual(
+                    surface.capPrice(date, strike) - surface.floorPrice(date, strike),
+                    discount * (growth - (1 + strike) ** years),
+                    delta=1e-4)
+
+    def test_cap_floor_inspectors(self):
+        """Testing CPI cap/floor inspectors"""
+
+        cap = self.make_option(ql.Option.Call, ql.Period(3, ql.Years), 0.03)
+
+        self.assertEqual(cap.type(), ql.Option.Call)
+        self.assertEqual(cap.nominal(), 1.0)
+        self.assertEqual(cap.strike(), 0.03)
+        self.assertEqual(cap.fixingDate(), ql.Date(1, ql.April, 2013))
+        self.assertEqual(cap.payDate(), ql.Date(3, ql.June, 2013))
+        self.assertEqual(cap.index().name(), self.index.name())
+        self.assertEqual(cap.observationLag(), self.lag)
+        self.assertFalse(cap.isExpired())
+
+    def test_pricing_engine(self):
+        """Testing CPI cap/floor engine based on a price surface"""
+
+        handle = ql.RelinkableCPICapFloorTermPriceSurfaceHandle()
+        engine = ql.InterpolatingCPICapFloorEngine(handle)
+
+        for surface_class in (ql.BilinearCPICapFloorTermPriceSurface,
+                              ql.BicubicCPICapFloorTermPriceSurface):
+            handle.linkTo(self.make_surface(surface_class))
+            for i, strike in enumerate(self.CAP_STRIKES):
+                cap = self.make_option(ql.Option.Call, self.MATURITIES[1], strike)
+                cap.setPricingEngine(engine)
+                self.assertAlmostEqual(
+                    cap.NPV(), self.CAP_PRICES[i][1] / 10000, delta=1e-10)
+            for i, strike in enumerate(self.FLOOR_STRIKES):
+                floor = self.make_option(ql.Option.Put, self.MATURITIES[1], strike)
+                floor.setPricingEngine(engine)
+                self.assertAlmostEqual(
+                    floor.NPV(), self.FLOOR_PRICES[i][1] / 10000, delta=1e-10)
+
+
 if __name__ == '__main__':
     print("testing QuantLib", ql.__version__)
     unittest.main(verbosity=2)

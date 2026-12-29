@@ -25,6 +25,8 @@
 %include cashflows.i
 %include swap.i
 %include interpolation.i
+%include linearalgebra.i
+%include options.i
 
 %{
   using QuantLib::InflationTermStructure;
@@ -1336,5 +1338,120 @@ class KInterpolatedYoYOptionletVolatilitySurface : public YoYOptionletVolatility
 };
 
 %template(KInterpolatedYoYInflationOptionletVolatilitySurface) KInterpolatedYoYOptionletVolatilitySurface<Linear>;
+
+
+// CPI caps and floors
+
+%{
+using QuantLib::CPICapFloor;
+using QuantLib::CPICapFloorTermPriceSurface;
+using QuantLib::InterpolatedCPICapFloorTermPriceSurface;
+using QuantLib::InterpolatingCPICapFloorEngine;
+%}
+
+%shared_ptr(CPICapFloor)
+class CPICapFloor : public Instrument {
+    #if !defined(SWIGJAVA) && !defined(SWIGCSHARP)
+    %feature("kwargs") CPICapFloor;
+    #endif
+  public:
+    CPICapFloor(Option::Type type,
+                Real nominal,
+                const Date& startDate,
+                Real baseCPI,
+                const Date& maturity,
+                const Calendar& fixCalendar,
+                BusinessDayConvention fixConvention,
+                const Calendar& payCalendar,
+                BusinessDayConvention payConvention,
+                Rate strike,
+                const ext::shared_ptr<ZeroInflationIndex>& inflationIndex,
+                const Period& observationLag,
+                CPI::InterpolationType observationInterpolation = CPI::Flat);
+    Option::Type type() const;
+    Real nominal() const;
+    Rate strike() const;
+    Date fixingDate() const;
+    Date payDate() const;
+    ext::shared_ptr<ZeroInflationIndex> index() const;
+    Period observationLag() const;
+};
+
+%shared_ptr(CPICapFloorTermPriceSurface)
+class CPICapFloorTermPriceSurface : public TermStructure {
+  private:
+    CPICapFloorTermPriceSurface();
+  public:
+    Period observationLag() const;
+    Frequency frequency() const;
+    Date baseDate() const;
+    Rate baseRate() const;
+    Real nominal() const;
+    BusinessDayConvention businessDayConvention() const;
+    ext::shared_ptr<ZeroInflationIndex> zeroInflationIndex() const;
+
+    Rate atmRate(Date maturity) const;
+
+    Real price(const Period& d, Rate k) const;
+    Real capPrice(const Period& d, Rate k) const;
+    Real floorPrice(const Period& d, Rate k) const;
+    Real price(const Date& d, Rate k) const;
+    Real capPrice(const Date& d, Rate k) const;
+    Real floorPrice(const Date& d, Rate k) const;
+
+    std::vector<Rate> strikes() const;
+    std::vector<Rate> capStrikes() const;
+    std::vector<Rate> floorStrikes() const;
+    std::vector<Period> maturities() const;
+    Matrix capPrices() const;
+    Matrix floorPrices() const;
+    Rate minStrike() const;
+    Rate maxStrike() const;
+    Date minDate() const;
+
+    Date cpiOptionDateFromTenor(const Period& p) const;
+};
+
+%template(CPICapFloorTermPriceSurfaceHandle) Handle<CPICapFloorTermPriceSurface>;
+%template(RelinkableCPICapFloorTermPriceSurfaceHandle)
+    RelinkableHandle<CPICapFloorTermPriceSurface>;
+
+%define export_cpi_capfloor_termpricesurface(Name,Interpolator2D)
+
+%{
+typedef InterpolatedCPICapFloorTermPriceSurface<QuantLib::Interpolator2D> Name;
+%}
+
+%shared_ptr(Name);
+class Name : public CPICapFloorTermPriceSurface {
+    #if !defined(SWIGJAVA) && !defined(SWIGCSHARP)
+    %feature("kwargs") Name;
+    #endif
+  public:
+    Name(Real nominal,
+         Rate startRate,
+         const Period& observationLag,
+         const Calendar& cal,
+         BusinessDayConvention bdc,
+         const DayCounter& dc,
+         const ext::shared_ptr<ZeroInflationIndex>& zii,
+         CPI::InterpolationType interpolationType,
+         const Handle<YieldTermStructure>& yts,
+         const std::vector<Rate>& cStrikes,
+         const std::vector<Rate>& fStrikes,
+         const std::vector<Period>& cfMaturities,
+         const Matrix& cPrice,
+         const Matrix& fPrice);
+};
+%enddef
+
+export_cpi_capfloor_termpricesurface(BilinearCPICapFloorTermPriceSurface,Bilinear);
+export_cpi_capfloor_termpricesurface(BicubicCPICapFloorTermPriceSurface,Bicubic);
+
+%shared_ptr(InterpolatingCPICapFloorEngine)
+class InterpolatingCPICapFloorEngine : public PricingEngine {
+  public:
+    explicit InterpolatingCPICapFloorEngine(const Handle<CPICapFloorTermPriceSurface>& priceSurface);
+};
 
 #endif
