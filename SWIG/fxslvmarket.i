@@ -77,7 +77,9 @@ using QuantLib::FxLocalSmileSensitivities;
 using QuantLib::FxSmileSensitivityMethod;
 using QuantLib::FxVolQuoteShift;
 using QuantLib::fxZeroVolQuoteShift;
-using QuantLib::fxParallelAtmShift;
+using QuantLib::FxTenorWeighting;
+using QuantLib::FxVolQuoteWeightings;
+using QuantLib::fxAtmShift;
 using QuantLib::fxRiskReversalShift;
 using QuantLib::fxButterflyShift;
 using QuantLib::fxBucketedShifts;
@@ -136,6 +138,7 @@ using QuantLib::fxPnlExplainByKind;
 FX_COPY_ON_READ(Date)
 FX_COPY_ON_READ(FxVolQuotes)
 FX_COPY_ON_READ(FxPremiumAdjustedGreeks)
+FX_COPY_ON_READ(FxTenorWeighting)
 FX_COPY_ON_READ(Array)
 FX_COPY_ON_READ(Matrix)
 
@@ -412,12 +415,12 @@ makeFxVolSurface(const Date& asOf,
 struct FxExpiryQuotes {
     Volatility atm;
     std::vector<Volatility> riskReversals;
-    std::vector<Volatility> butterflies;
+    std::vector<Volatility> smileFlies;
     %extend {
         FxExpiryQuotes(Volatility atm,
                        const std::vector<Volatility>& riskReversals,
-                       const std::vector<Volatility>& butterflies) {
-            return new FxExpiryQuotes{atm, riskReversals, butterflies};
+                       const std::vector<Volatility>& smileFlies) {
+            return new FxExpiryQuotes{atm, riskReversals, smileFlies};
         }
     }
 };
@@ -542,9 +545,39 @@ SWIG_STD_VECTOR_ENHANCED( FxVolQuoteShift )
 %template(FxVolQuoteShiftVector) std::vector<FxVolQuoteShift>;
 
 FxVolQuoteShift fxZeroVolQuoteShift(const FxPairMarket& market, std::string name = "");
-FxVolQuoteShift fxParallelAtmShift(const FxPairMarket& market);
-FxVolQuoteShift fxRiskReversalShift(const FxPairMarket& market);
-FxVolQuoteShift fxButterflyShift(const FxPairMarket& market);
+
+/* How far each tenor moves per move of the reference tenor, (Tref/T)^exponent:
+   by default per move of the 1M, by the square root of time. */
+class FxTenorWeighting {
+  public:
+    explicit FxTenorWeighting(const Period& reference = Period(1, Months), Real exponent = 0.5);
+    static FxTenorWeighting parallel();
+    Period reference() const;
+    Real exponent() const;
+    Real weight(Time t) const;
+    std::string name() const;
+};
+
+struct FxVolQuoteWeightings {
+    FxTenorWeighting atm;
+    FxTenorWeighting riskReversals;
+    FxTenorWeighting butterflies;
+    %extend {
+        FxVolQuoteWeightings(const FxTenorWeighting& atm = FxTenorWeighting(),
+                             const FxTenorWeighting& riskReversals = FxTenorWeighting(),
+                             const FxTenorWeighting& butterflies = FxTenorWeighting()) {
+            return new FxVolQuoteWeightings{atm, riskReversals, butterflies};
+        }
+    }
+};
+
+// named with their weighting: "ATM (1M)", "risk reversals (1M)", "butterflies (1M)"
+FxVolQuoteShift fxAtmShift(const FxPairMarket& market,
+                           const FxTenorWeighting& weighting = FxTenorWeighting());
+FxVolQuoteShift fxRiskReversalShift(const FxPairMarket& market,
+                                    const FxTenorWeighting& weighting = FxTenorWeighting());
+FxVolQuoteShift fxButterflyShift(const FxPairMarket& market,
+                                 const FxTenorWeighting& weighting = FxTenorWeighting());
 // one per quote: each tenor's ATM, then its RRs and BFs by delta ("3M 25RR")
 std::vector<FxVolQuoteShift> fxBucketedShifts(const FxPairMarket& market);
 
@@ -693,6 +726,7 @@ class FxRollDownChange : public FxMarketChange {
 std::vector<ext::shared_ptr<FxMarketChange> >
 fxStandardChanges(const FxPairMarket& market,
                   const ext::shared_ptr<FxSurfaceDynamics>& dynamics,
+                  const FxVolQuoteWeightings& weightings = FxVolQuoteWeightings(),
                   Real spotStep = 1.0e-3,
                   Real volStep = 1.0e-3,
                   Real rateStep = 1.0e-4);
@@ -878,6 +912,7 @@ FxPnlExplain fxPnlExplainByKind(const FxPnlExplain& explain);
 %typemap(out) const Date&;
 %typemap(out) const FxVolQuotes&;
 %typemap(out) const FxPremiumAdjustedGreeks&;
+%typemap(out) const FxTenorWeighting&;
 %typemap(out) const Array&;
 %typemap(out) const Matrix&;
 

@@ -198,7 +198,7 @@ class FxPairMarketTest(unittest.TestCase):
                     self.assertAlmostEqual(q.atm, ATMS[i], delta=15e-4)
                     for j in range(len(DELTAS)):
                         self.assertAlmostEqual(q.riskReversals[j], RRS[i][j], delta=10e-4)
-                        self.assertAlmostEqual(q.butterflies[j], BFS[i][j], delta=35e-4)
+                        self.assertAlmostEqual(q.smileFlies[j], BFS[i][j], delta=35e-4)
 
     def testSurfaceReproducesItsPillarSmiles(self):
         """At each pillar the surface's vols and quotes are those of the pillar's calibrated smile."""
@@ -415,8 +415,28 @@ class FxMarketChangeTest(unittest.TestCase):
         self.assertEqual(rate.curve(), ql.FxRateChange.Foreign)
         self.assertEqual(rate.name(), "foreign rate")
         names = [c.name() for c in ql.fxStandardChanges(m, ql.FxStickyStrikeDynamics())]
-        self.assertEqual(names, ["decay", "roll-down", "spot (sticky strike)", "parallel ATM", "risk reversals", "butterflies",
-                                 "domestic rate", "foreign rate"])
+        self.assertEqual(names, ["decay", "roll-down", "spot (sticky strike)", "ATM (1M)", "risk reversals (1M)",
+                                 "butterflies (1M)", "domestic rate", "foreign rate"])
+
+    def testTenorWeightings(self):
+        m = market("EURUSD")
+        default, parallel = ql.FxTenorWeighting(), ql.FxTenorWeighting.parallel()
+        self.assertEqual((default.reference(), default.exponent()), (ql.Period("1M"), 0.5))
+        self.assertAlmostEqual(default.weight(1 / 3), 0.5, delta=1e-14)
+        self.assertEqual(ql.fxAtmShift(m).name, "ATM (1M)")
+        self.assertEqual(list(ql.fxAtmShift(m, parallel).direction.atms), [1.0] * len(TENORS))
+        perYear = ql.fxAtmShift(m, ql.FxTenorWeighting(ql.Period("1Y")))
+        self.assertEqual(perYear.name, "ATM (1Y)")
+        for a, b in zip(perYear.direction.atms, ql.fxAtmShift(m).direction.atms):
+            self.assertAlmostEqual(a, 12 ** 0.5 * b, delta=1e-12)
+        with self.assertRaises(RuntimeError):
+            ql.FxTenorWeighting(ql.Period("1W"))
+        weightings = ql.FxVolQuoteWeightings(parallel, default, ql.FxTenorWeighting(ql.Period("1M"), 0.25))
+        del parallel
+        # a member read off a temporary is a copy
+        self.assertEqual(ql.FxVolQuoteWeightings().atm.name(), "1M")
+        names = [c.name() for c in ql.fxStandardChanges(m, ql.FxStickyDeltaDynamics(), weightings)]
+        self.assertEqual(names[3:6], ["ATM (parallel)", "risk reversals (1M)", "butterflies (1M, T^-0.25)"])
 
     def testSurfaceDynamicsMoveTheMarket(self):
         m = market("EURUSD")
@@ -461,7 +481,7 @@ class FxRiskEngineTest(unittest.TestCase):
         a = ql.FxRiskEngine(m, changes).sensitivities(pricer, cross)
         b = ql.FxRiskEngine(m, changes, ql.FxRiskEngine.Bumped).sensitivities(pricer, cross)
         self.assertEqual(list(a.names), names)
-        self.assertEqual(a.find("parallel ATM"), 3)
+        self.assertEqual(a.find("ATM (1M)"), 3)
         self.assertIsNone(a.find("no such change"))
         self.assertAlmostEqual(a.value, pricer.value(m), delta=1e-8 * a.value)
         for i in range(len(changes)):
