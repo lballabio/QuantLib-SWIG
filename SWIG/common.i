@@ -42,6 +42,7 @@
 #endif
 
 #include <boost/algorithm/string/case_conv.hpp>
+#include <limits>
 %}
 
 #if defined(SWIGPYTHON)
@@ -64,8 +65,18 @@
 %typemap(in) std::optional<Integer> %{
     if ($input == Py_None)
         $1 = std::nullopt;
-    else if (PyLong_Check($input))
-        $1 = PyLong_AsLong($input);
+    else if (PyLong_Check($input)) {
+        long val = PyLong_AsLong($input);
+        if (val == -1 && PyErr_Occurred())
+            SWIG_fail;
+        if (val < std::numeric_limits<Integer>::min() ||
+            val > std::numeric_limits<Integer>::max()) {
+            PyErr_SetString(PyExc_OverflowError,
+                            "Python int too large to convert to C int");
+            SWIG_fail;
+        }
+        $1 = static_cast<Integer>(val);
+    }
     else
         SWIG_exception(SWIG_TypeError, "int expected");
 %}
@@ -73,8 +84,12 @@
     $1 = (PyLong_Check($input) || $input == Py_None) ? 1 : 0;
 %}
 %typemap(out) std::optional<Integer> %{
-    $result = !$1 ? Py_None : PyLong_FromLong(*$1);
-    Py_INCREF($result);
+    if (!$1) {
+        Py_INCREF(Py_None);
+        $result = Py_None;
+    } else {
+        $result = PyLong_FromLong(*$1);
+    }
 %}
 #else
 #if defined(SWIGCSHARP)

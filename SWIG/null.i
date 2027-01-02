@@ -23,6 +23,8 @@
 %include exception.i
 
 %{
+#include <limits>
+
 using QuantLib::Null;
 typedef int intOrNull;
 typedef double doubleOrNull;
@@ -38,8 +40,18 @@ double nullDouble() { return Null<double>(); }
 %typemap(in) intOrNull %{
     if ($input == Py_None)
         $1 = Null<int>();
-    else if (PyLong_Check($input))
-        $1 = int(PyLong_AsLong($input));
+    else if (PyLong_Check($input)) {
+        long val = PyLong_AsLong($input);
+        if (val == -1 && PyErr_Occurred())
+            SWIG_fail;
+        if (val < std::numeric_limits<int>::min() ||
+            val > std::numeric_limits<int>::max()) {
+            PyErr_SetString(PyExc_OverflowError,
+                            "Python int too large to convert to C int");
+            SWIG_fail;
+        }
+        $1 = static_cast<int>(val);
+    }
     else
         SWIG_exception(SWIG_TypeError, "int expected");
 %}
@@ -58,10 +70,16 @@ double nullDouble() { return Null<double>(); }
 %typemap(in) doubleOrNull %{
     if ($input == Py_None)
         $1 = Null<double>();
-    else if (PyFloat_Check($input))
+    else if (PyFloat_Check($input)) {
         $1 = PyFloat_AsDouble($input);
-    else if (PyLong_Check($input))
+        if ($1 == -1.0 && PyErr_Occurred())
+            SWIG_fail;
+    }
+    else if (PyLong_Check($input)) {
         $1 = PyLong_AsDouble($input);
+        if ($1 == -1.0 && PyErr_Occurred())
+            SWIG_fail;
+    }
     else
         SWIG_exception(SWIG_TypeError, "double expected");
 %}
