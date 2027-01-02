@@ -531,7 +531,7 @@ class FxPairMarket {
 struct FxVolQuoteShift {
     std::string name;
     FxVolQuotes direction;
-    FxVolQuotes applied(const FxVolQuotes& quotes, Real size) const;
+    FxVolQuotes shift(const FxVolQuotes& quotes, Real step) const;
     %extend {
         FxVolQuoteShift(const std::string& name, const FxVolQuotes& direction) {
             return new FxVolQuoteShift{name, direction};
