@@ -299,7 +299,8 @@ class SwapRateHelper : public RateHelper {
             std::optional<bool> withIndexedCoupons = std::nullopt,
             std::optional<BusinessDayConvention> floatConvention = std::nullopt,
             const ext::shared_ptr<FloatingRateCouponPricer>& couponPricer = {},
-            DateGeneration::Rule rule = DateGeneration::Backward
+            DateGeneration::Rule rule = DateGeneration::Backward,
+            std::optional<Period> floatTenor = std::nullopt
     );
     SwapRateHelper(
             Rate rate,
@@ -319,7 +320,8 @@ class SwapRateHelper : public RateHelper {
             std::optional<bool> withIndexedCoupons = std::nullopt,
             std::optional<BusinessDayConvention> floatConvention = std::nullopt,
             const ext::shared_ptr<FloatingRateCouponPricer>& couponPricer = {},
-            DateGeneration::Rule rule = DateGeneration::Backward
+            DateGeneration::Rule rule = DateGeneration::Backward,
+            std::optional<Period> floatTenor = std::nullopt
     );
     SwapRateHelper(
             const Handle<Quote>& rate,
@@ -363,13 +365,14 @@ class SwapRateHelper : public RateHelper {
                 std::optional<bool> withIndexedCoupons = std::nullopt,
                 std::optional<BusinessDayConvention> floatConvention = std::nullopt,
                 const ext::shared_ptr<FloatingRateCouponPricer>& couponPricer = {},
-                DateGeneration::Rule rule = DateGeneration::Backward
+                DateGeneration::Rule rule = DateGeneration::Backward,
+                std::optional<Period> floatTenor = std::nullopt
         ) {
             return ext::make_shared<SwapRateHelper>(
                 rate, startDate, endDate, std::move(calendar), fixedFrequency,
                 fixedConvention, fixedDayCount, index, spread, discountingCurve,
                 pillar, customPillarDate, endOfMonth, withIndexedCoupons,
-                floatConvention, couponPricer, rule);
+                floatConvention, couponPricer, rule, floatTenor);
         }
     }
     Spread spread();

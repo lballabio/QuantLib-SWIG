@@ -763,6 +763,309 @@ class CrossCurrencyBasisSwapRateHelperTest(unittest.TestCase):
         ql.Settings.instance().evaluationDate = ql.Date()
 
 
+class SwapRateHelperTest(unittest.TestCase):
+    def setUp(self):
+        self.evaluation_date = ql.Date(15, 6, 2026)
+        ql.Settings.instance().evaluationDate = self.evaluation_date
+        self.calendar = ql.TARGET()
+        self.fixed_day_count = ql.Thirty360(ql.Thirty360.BondBasis)
+        self.forward_curve = ql.YieldTermStructureHandle(
+            ql.ZeroCurve(
+                [
+                    self.evaluation_date,
+                    self.evaluation_date + ql.Period(1, ql.Years),
+                    self.evaluation_date + ql.Period(5, ql.Years),
+                    self.evaluation_date + ql.Period(12, ql.Years),
+                ],
+                [0.01, 0.03, 0.05, 0.06],
+                ql.Actual365Fixed(),
+            )
+        )
+        self.discount_curve = ql.YieldTermStructureHandle(
+            ql.FlatForward(self.evaluation_date, 0.02, ql.Actual365Fixed())
+        )
+        self.index_6m = ql.Euribor6M(self.forward_curve)
+        self.swap_tenor = ql.Period(10, ql.Years)
+        self.float_tenor_3m = ql.Period(3, ql.Months)
+
+    def _vanilla_fair_rate(self, float_tenor):
+        swap = ql.MakeVanillaSwap(
+            self.swap_tenor,
+            self.index_6m,
+            0.03,
+            ql.Period(0, ql.Days),
+            fixedLegTenor=ql.Period(1, ql.Years),
+            fixedLegDayCount=self.fixed_day_count,
+            fixedLegConvention=ql.ModifiedFollowing,
+            fixedLegTerminationDateConvention=ql.ModifiedFollowing,
+            floatingLegTenor=float_tenor,
+            discountingTermStructure=self.discount_curve,
+        )
+        swap.setPricingEngine(ql.DiscountingSwapEngine(self.discount_curve))
+        return swap.fairRate()
+
+    def test_quote_handle_overload_float_tenor(self):
+        quote = ql.makeQuoteHandle(0.03)
+        default_helper = ql.SwapRateHelper(
+            quote,
+            self.swap_tenor,
+            self.calendar,
+            ql.Annual,
+            ql.ModifiedFollowing,
+            self.fixed_day_count,
+            self.index_6m,
+        )
+        self.assertEqual(
+            default_helper.swap().floatingSchedule().tenor(), ql.Period(6, ql.Months)
+        )
+        self.assertEqual(len(default_helper.swap().floatingLeg()), 20)
+        self.assertEqual(
+            default_helper.swap().fixedSchedule().tenor(), ql.Period(1, ql.Years)
+        )
+
+        explicit_none_helper = ql.SwapRateHelper(
+            quote,
+            self.swap_tenor,
+            self.calendar,
+            ql.Annual,
+            ql.ModifiedFollowing,
+            self.fixed_day_count,
+            self.index_6m,
+            ql.QuoteHandle(),
+            ql.Period(0, ql.Days),
+            ql.YieldTermStructureHandle(),
+            2,
+            ql.Pillar.LastRelevantDate,
+            ql.Date(),
+            False,
+            None,
+            None,
+            None,
+            ql.DateGeneration.Backward,
+            None,
+        )
+        self.assertEqual(
+            explicit_none_helper.swap().floatingSchedule().tenor(),
+            ql.Period(6, ql.Months),
+        )
+        self.assertEqual(len(explicit_none_helper.swap().floatingLeg()), 20)
+
+        custom_helper = ql.SwapRateHelper(
+            quote,
+            self.swap_tenor,
+            self.calendar,
+            ql.Annual,
+            ql.ModifiedFollowing,
+            self.fixed_day_count,
+            self.index_6m,
+            ql.QuoteHandle(),
+            ql.Period(0, ql.Days),
+            ql.YieldTermStructureHandle(),
+            2,
+            ql.Pillar.LastRelevantDate,
+            ql.Date(),
+            False,
+            None,
+            None,
+            None,
+            ql.DateGeneration.Backward,
+            self.float_tenor_3m,
+        )
+        self.assertEqual(
+            custom_helper.swap().floatingSchedule().tenor(), self.float_tenor_3m
+        )
+        self.assertEqual(len(custom_helper.swap().floatingLeg()), 40)
+        self.assertEqual(
+            custom_helper.swap().fixedSchedule().tenor(), ql.Period(1, ql.Years)
+        )
+
+    def test_rate_overload_float_tenor(self):
+        default_helper = ql.SwapRateHelper(
+            0.03,
+            self.swap_tenor,
+            self.calendar,
+            ql.Annual,
+            ql.ModifiedFollowing,
+            self.fixed_day_count,
+            self.index_6m,
+        )
+        self.assertEqual(
+            default_helper.swap().floatingSchedule().tenor(), ql.Period(6, ql.Months)
+        )
+        self.assertEqual(len(default_helper.swap().floatingLeg()), 20)
+
+        custom_helper = ql.SwapRateHelper(
+            0.03,
+            self.swap_tenor,
+            self.calendar,
+            ql.Annual,
+            ql.ModifiedFollowing,
+            self.fixed_day_count,
+            self.index_6m,
+            ql.QuoteHandle(),
+            ql.Period(0, ql.Days),
+            ql.YieldTermStructureHandle(),
+            2,
+            ql.Pillar.LastRelevantDate,
+            ql.Date(),
+            False,
+            None,
+            None,
+            None,
+            ql.DateGeneration.Backward,
+            self.float_tenor_3m,
+        )
+        self.assertEqual(
+            custom_helper.swap().floatingSchedule().tenor(), self.float_tenor_3m
+        )
+        self.assertEqual(len(custom_helper.swap().floatingLeg()), 40)
+
+    def test_for_dates_float_tenor(self):
+        quote = ql.makeQuoteHandle(0.03)
+        start_date = self.calendar.advance(self.evaluation_date, 2, ql.Days)
+        end_date = start_date + self.swap_tenor
+
+        default_helper = ql.SwapRateHelper.forDates(
+            quote,
+            start_date,
+            end_date,
+            self.calendar,
+            ql.Annual,
+            ql.ModifiedFollowing,
+            self.fixed_day_count,
+            self.index_6m,
+        )
+        self.assertEqual(
+            default_helper.swap().floatingSchedule().tenor(), ql.Period(6, ql.Months)
+        )
+        self.assertEqual(len(default_helper.swap().floatingLeg()), 20)
+
+        explicit_none_helper = ql.SwapRateHelper.forDates(
+            quote,
+            start_date,
+            end_date,
+            self.calendar,
+            ql.Annual,
+            ql.ModifiedFollowing,
+            self.fixed_day_count,
+            self.index_6m,
+            floatTenor=None,
+        )
+        self.assertEqual(
+            explicit_none_helper.swap().floatingSchedule().tenor(),
+            ql.Period(6, ql.Months),
+        )
+        self.assertEqual(len(explicit_none_helper.swap().floatingLeg()), 20)
+
+        custom_helper = ql.SwapRateHelper.forDates(
+            quote,
+            start_date,
+            end_date,
+            self.calendar,
+            ql.Annual,
+            ql.ModifiedFollowing,
+            self.fixed_day_count,
+            self.index_6m,
+            floatTenor=self.float_tenor_3m,
+        )
+        self.assertEqual(
+            custom_helper.swap().floatingSchedule().tenor(), self.float_tenor_3m
+        )
+        self.assertEqual(len(custom_helper.swap().floatingLeg()), 40)
+
+    def test_implied_quote_and_bootstrap_with_custom_float_tenor(self):
+        start_date = self.calendar.advance(self.evaluation_date, 2, ql.Days)
+        end_date = start_date + self.swap_tenor
+
+        fair_rate_6m = self._vanilla_fair_rate(ql.Period(6, ql.Months))
+        fair_rate_3m = self._vanilla_fair_rate(self.float_tenor_3m)
+        self.assertGreater(abs(fair_rate_3m - fair_rate_6m), 1.0e-4)
+
+        # Under a dual-curve setup (steep forward curve vs flat discount curve),
+        # overriding floatTenor to 3M produces a distinct bootstrapped discount
+        # factor and implied quote compared to the default 6M index tenor.
+        helper_6m = ql.SwapRateHelper.forDates(
+            ql.makeQuoteHandle(fair_rate_3m),
+            start_date,
+            end_date,
+            self.calendar,
+            ql.Annual,
+            ql.ModifiedFollowing,
+            self.fixed_day_count,
+            self.index_6m,
+            discountingCurve=self.discount_curve,
+        )
+        curve_6m = ql.PiecewiseLogLinearDiscount(
+            self.evaluation_date, [helper_6m], ql.Actual365Fixed()
+        )
+        curve_6m.enableExtrapolation()
+        self.assertGreater(curve_6m.discount(end_date), 0.0)
+        self.assertAlmostEqual(helper_6m.impliedQuote(), fair_rate_3m, places=12)
+        self.assertLess(abs(helper_6m.quoteError()), 1.0e-12)
+
+        custom_dates_helper = ql.SwapRateHelper.forDates(
+            ql.makeQuoteHandle(fair_rate_3m),
+            start_date,
+            end_date,
+            self.calendar,
+            ql.Annual,
+            ql.ModifiedFollowing,
+            self.fixed_day_count,
+            self.index_6m,
+            discountingCurve=self.discount_curve,
+            floatTenor=self.float_tenor_3m,
+        )
+        curve_dates = ql.PiecewiseLogLinearDiscount(
+            self.evaluation_date, [custom_dates_helper], ql.Actual365Fixed()
+        )
+        curve_dates.enableExtrapolation()
+        self.assertGreater(curve_dates.discount(end_date), 0.0)
+        self.assertAlmostEqual(
+            custom_dates_helper.impliedQuote(), fair_rate_3m, places=12
+        )
+        self.assertLess(abs(custom_dates_helper.quoteError()), 1.0e-12)
+        self.assertGreater(
+            abs(curve_dates.discount(end_date) - curve_6m.discount(end_date)), 1.0e-4
+        )
+
+        custom_rate_helper = ql.SwapRateHelper(
+            fair_rate_3m,
+            self.swap_tenor,
+            self.calendar,
+            ql.Annual,
+            ql.ModifiedFollowing,
+            self.fixed_day_count,
+            self.index_6m,
+            ql.QuoteHandle(),
+            ql.Period(0, ql.Days),
+            self.discount_curve,
+            2,
+            ql.Pillar.LastRelevantDate,
+            ql.Date(),
+            False,
+            None,
+            None,
+            None,
+            ql.DateGeneration.Backward,
+            self.float_tenor_3m,
+        )
+        curve_rate = ql.PiecewiseLogLinearDiscount(
+            self.evaluation_date, [custom_rate_helper], ql.Actual365Fixed()
+        )
+        curve_rate.enableExtrapolation()
+        self.assertGreater(curve_rate.discount(end_date), 0.0)
+        self.assertAlmostEqual(
+            custom_rate_helper.impliedQuote(), fair_rate_3m, places=12
+        )
+        self.assertLess(abs(custom_rate_helper.quoteError()), 1.0e-12)
+        self.assertAlmostEqual(
+            curve_rate.discount(end_date), curve_dates.discount(end_date), places=12
+        )
+
+    def tearDown(self):
+        ql.Settings.instance().evaluationDate = ql.Date()
+
+
 if __name__ == "__main__":
     print("testing QuantLib", ql.__version__)
     unittest.main(verbosity=2)

@@ -404,6 +404,13 @@ class Period {
         $1 = SWIG_CheckState(res);
     }
 %}
+#else
+#if defined(SWIGCSHARP)
+%typemap(cscode) std::optional<Period> %{
+    public static implicit operator OptionalPeriod(Period p) => new OptionalPeriod(p);
+%}
+#endif
+%template(OptionalPeriod) std::optional<Period>;
 #endif
 
 namespace std {
