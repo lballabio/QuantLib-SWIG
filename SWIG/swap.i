@@ -455,6 +455,7 @@ class OvernightIndexedSwap : public FixedVsFloatingSwap {
     Natural lookbackDays() const;
     Natural lockoutDays() const;
     bool applyObservationShift() const;
+    std::optional<Integer> roundingPrecision() const;
 };
 
 #if defined(SWIGPYTHON)
