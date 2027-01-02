@@ -32,6 +32,7 @@
 using QuantLib::Bisection;
 using QuantLib::Brent;
 using QuantLib::FalsePosition;
+using QuantLib::FiniteDifferenceNewtonSafe;
 using QuantLib::Newton;
 using QuantLib::NewtonSafe;
 using QuantLib::Ridder;
@@ -78,6 +79,12 @@ class SolverName {
 DeclareSolver(Brent);
 DeclareSolver(Bisection);
 DeclareSolver(FalsePosition);
+DeclareSolver(FiniteDifferenceNewtonSafe);
+%extend FiniteDifferenceNewtonSafe {
+    void setConvergenceSafeguard(bool enabled) {
+        self->setConvergenceSafeguard(enabled);
+    }
+}
 DeclareSolver(Ridder);
 DeclareSolver(Secant);
 
